@@ -9,21 +9,11 @@ using Understudy.Models;
 
 namespace Understudy.Managers;
 
-public unsafe class GearManager
+public unsafe class GearManager(IDataManager dataManager, IObjectTable objectTable)
 {
-    private readonly IDataManager dataManager;
-    private readonly IObjectTable objectTable;
-
-    public GearManager(IDataManager dataManager, IObjectTable objectTable)
-    {
-        this.dataManager = dataManager;
-        this.objectTable = objectTable;
-    }
-
     public GearSetData UpdateGear()
     {
-        var player = objectTable[0] as IPlayerCharacter;
-        if (player == null) return new GearSetData();
+        if (objectTable[0] is not IPlayerCharacter player) return new GearSetData();
 
         var jobId = player.ClassJob.RowId;
         var manager = InventoryManager.Instance();
@@ -33,7 +23,7 @@ public unsafe class GearManager
         {
             JobId = jobId,
             LastUpdated = DateTime.UtcNow,
-            Items = new List<GearItem>()
+            Items = []
         };
 
         var container = manager->GetInventoryContainer(InventoryType.EquippedItems);
@@ -42,7 +32,7 @@ public unsafe class GearManager
         var itemSheet = dataManager.GetExcelSheet<Item>();
         if (itemSheet == null) return gearData;
 
-        for (int i = 0; i < container->Size; i++)
+        for (var i = 0; i < container->Size; i++)
         {
             var itemSlot = container->GetInventorySlot(i);
             if (itemSlot == null || itemSlot->ItemId == 0) continue;
@@ -54,15 +44,15 @@ public unsafe class GearManager
                  if (i == 13) continue; // Soul Crystal
 
                  var materiaList = new List<uint>();
-                 var materiaSheet = dataManager.GetExcelSheet<Lumina.Excel.Sheets.Materia>();
+                 var materiaSheet = dataManager.GetExcelSheet<Materia>();
 
-                 for (int m = 0; m < 5; m++)
+                 for (var m = 0; m < 5; m++)
                  {
                      var materiaId = itemSlot->GetMateriaId((byte)m);
                      if (materiaId == 0) continue;
                      
                     // MateriaGrade follows the 5-ushort Materia array (offset +10 bytes)
-                    byte grade = 0;
+                    byte grade;
                     fixed (ushort* pMateria = itemSlot->Materia)
                     {
                         grade = *(((byte*)pMateria) + 10 + m);

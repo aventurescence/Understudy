@@ -1,22 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Understudy.Managers;
 using Understudy.Models;
 
 namespace Understudy.Windows.Components;
 
-public class UpgradePriority
+public class UpgradePriority(UpgradePriorityCalculator calculator)
 {
-    private readonly UpgradePriorityCalculator calculator;
-
-    public UpgradePriority(UpgradePriorityCalculator calculator)
-    {
-        this.calculator = calculator;
-    }
-
     /// <summary>
     /// Draws upgrade priority rows inside a job's loadout card.
     /// Expects comparisons and bisData already computed by the caller.
@@ -31,17 +22,17 @@ public class UpgradePriority
 
         var dl  = ImGui.GetWindowDrawList();
         var pos = ImGui.GetCursorScreenPos();
-        float availW = ImGui.GetContentRegionAvail().X;
+        var availW = ImGui.GetContentRegionAvail().X;
         dl.AddLine(pos, pos + new Vector2(availW, 0),
             ImGui.GetColorU32(Theme.BorderSubtle with { W = 0.3f }), 1f);
         ImGui.Spacing();
 
         // Dynamic Column Sizing
-        float colSlot = 76f;
-        float colGain = 76f;
+        var colSlot = 76f;
+        var colGain = 76f;
 
-        float maxItemWidth = ImGui.CalcTextSize("ITEM").X;
-        float maxAcqWidth = ImGui.CalcTextSize("SOURCE").X;
+        var maxItemWidth = ImGui.CalcTextSize("ITEM").X;
+        var maxAcqWidth = ImGui.CalcTextSize("SOURCE").X;
 
         foreach (var s in suggestions)
         {
@@ -50,14 +41,14 @@ public class UpgradePriority
         }
 
         // Add padding
-        float colItem = maxItemWidth + 32f;
-        float colAcq  = maxAcqWidth + 32f;
+        var colItem = maxItemWidth + 32f;
+        var colAcq  = maxAcqWidth + 32f;
 
-        float totalWidth = colSlot + colItem + colAcq + colGain + 16f;
-        float offsetX = 0f;
+        var totalWidth = colSlot + colItem + colAcq + colGain + 16f;
+        var offsetX = 0f;
         if (totalWidth > availW)
         {
-            float excess = totalWidth - availW;
+            var excess = totalWidth - availW;
             colItem -= excess / 2;
             colAcq -= excess / 2;
             totalWidth = availW;
@@ -68,7 +59,7 @@ public class UpgradePriority
         }
 
         // Draw header
-        float startX = ImGui.GetCursorPosX();
+        var startX = ImGui.GetCursorPosX();
 
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.AccentSecondary);
         ImGui.PushFont(UiBuilder.IconFont);
@@ -99,8 +90,8 @@ public class UpgradePriority
             ImGui.GetColorU32(Theme.BorderSubtle with { W = 0.4f }), 1f);
         ImGui.Spacing();
 
-        for (int i = 0; i < suggestions.Count; i++)
-            DrawRow(suggestions[i], i, startX, offsetX, totalWidth, colSlot, colItem, colAcq, colGain);
+        for (var i = 0; i < suggestions.Count; i++)
+            DrawRow(suggestions[i], i, startX, offsetX, totalWidth, colSlot, colItem, colAcq);
 
         ImGui.Spacing();
     }
@@ -108,7 +99,7 @@ public class UpgradePriority
     private static void DrawRow(
         UpgradePriorityCalculator.UpgradeSuggestion s, int index,
         float startX, float offsetX, float totalWidth,
-        float colSlot, float colItem, float colAcq, float colGain)
+        float colSlot, float colItem, float colAcq)
     {
         var rowBg  = index % 2 == 0 ? Theme.BgTableRow : Theme.BgTableRowAlt;
         var rowMin = ImGui.GetCursorScreenPos() - new Vector2(4, 1);
@@ -152,8 +143,8 @@ public class UpgradePriority
 
     private static void DrawCenteredText(string text, float columnWidth, Vector4? color = null)
     {
-        float textWidth = ImGui.CalcTextSize(text).X;
-        float offsetX = (columnWidth - textWidth) / 2f;
+        var textWidth = ImGui.CalcTextSize(text).X;
+        var offsetX = (columnWidth - textWidth) / 2f;
         if (offsetX < 0) offsetX = 0;
 
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offsetX);

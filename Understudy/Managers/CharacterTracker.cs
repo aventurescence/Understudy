@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using Understudy.Models;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.DutyState;
 using Dalamud.Plugin.Services;
+using Action = System.Action;
 
 namespace Understudy.Managers;
 
 public class CharacterTracker : IDisposable
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly IClientState clientState;
     private readonly IObjectTable objectTable;
     private readonly IPlayerState playerState;
@@ -18,12 +20,11 @@ public class CharacterTracker : IDisposable
 
     public ulong CurrentContentId { get; private set; }
     public uint CurrentJobId { get; private set; }
-    public event Action<uint>? JobChanged;
-    private bool _jobWatchActive = false;
+    public event Action<uint>? OnJobChanged;
+    private bool jobWatchActive;
 
-    private static readonly HashSet<uint> ExcludedJobs = new()
-    {
-        // Base Classes
+    private static readonly HashSet<uint> ExcludedJobs =
+    [
         1,  // GLD
         2,  // PGL
         3,  // MRD
@@ -34,17 +35,17 @@ public class CharacterTracker : IDisposable
         26, // ACN
         29, // ROG
         36, // BLU
-        
+
         // DoH
         8, 9, 10, 11, 12, 13, 14, 15,
-        
+
         // DoL
         16, 17, 18
-    };
+    ];
 
-    public CharacterTracker(Plugin plugin, IClientState clientState, IObjectTable objectTable, IPlayerState playerState, IFramework framework, IDutyState dutyState, IPluginLog log)
+    public CharacterTracker(UnderstudyPlugin understudyPlugin, IClientState clientState, IObjectTable objectTable, IPlayerState playerState, IFramework framework, IDutyState dutyState, IPluginLog log)
     {
-        this.plugin = plugin;
+        this.understudyPlugin = understudyPlugin;
         this.clientState = clientState;
         this.objectTable = objectTable;
         this.playerState = playerState;
@@ -62,9 +63,9 @@ public class CharacterTracker : IDisposable
         }
     }
 
-    private void OnFrameworkUpdate(IFramework framework)
+    private void OnFrameworkUpdate(IFramework frameworkUpdate)
     {
-        this.framework.Update -= OnFrameworkUpdate;
+        framework.Update -= OnFrameworkUpdate;
         try 
         {
              OnLogin();
@@ -80,7 +81,7 @@ public class CharacterTracker : IDisposable
         if (playerState.ContentId == 0)
         {
             log.Debug("Login detected but ContentId is 0, delaying refresh...");
-            RunOnFramework(() => OnLogin());
+            RunOnFramework(OnLogin);
             return;
         }
 
@@ -88,9 +89,9 @@ public class CharacterTracker : IDisposable
         log.Information($"Logged in as character {CurrentContentId}, updating data.");
         UpdateCharacterData();
 
-        if (!_jobWatchActive)
+        if (!jobWatchActive)
         {
-            _jobWatchActive = true;
+            jobWatchActive = true;
             framework.Update += OnJobWatchUpdate;
         }
     }
@@ -99,7 +100,7 @@ public class CharacterTracker : IDisposable
     {
         CurrentContentId = 0;
         CurrentJobId = 0;
-        _jobWatchActive = false;
+        jobWatchActive = false;
         framework.Update -= OnJobWatchUpdate;
     }
 
@@ -110,37 +111,37 @@ public class CharacterTracker : IDisposable
         if (jobId == 0 || jobId == CurrentJobId) return;
 
         CurrentJobId = jobId;
-        JobChanged?.Invoke(jobId);
+        OnJobChanged?.Invoke(jobId);
     }
 
-    private void OnDutyCompleted(object? sender, ushort territoryId)
+    private void OnDutyCompleted(IDutyStateEventArgs args)
     {
         log.Information("Duty completed, refreshing character data.");
         UpdateCharacterData();
     }
 
-    public bool IsJobExcluded(uint jobId) => ExcludedJobs.Contains(jobId);
+    public static bool IsJobExcluded(uint jobId) => ExcludedJobs.Contains(jobId);
 
     public void UpdateCharacterData()
     {
         if (CurrentContentId == 0) return;
         
-        if (!plugin.Configuration.Characters.ContainsKey(CurrentContentId))
+        if (!understudyPlugin.Configuration.Characters.ContainsKey(CurrentContentId))
         {
             var p = objectTable[0] as IPlayerCharacter;
-            plugin.Configuration.Characters[CurrentContentId] = new CharacterData
+            understudyPlugin.Configuration.Characters[CurrentContentId] = new CharacterData
             {
                 Name = p?.Name.ToString() ?? "Unknown",
                 WorldId = p?.HomeWorld.RowId ?? 0,
                 ContentId = CurrentContentId
             };
 
-            if (!plugin.Configuration.CharacterOrder.Contains(CurrentContentId))
-                plugin.Configuration.CharacterOrder.Add(CurrentContentId);
+            if (!understudyPlugin.Configuration.CharacterOrder.Contains(CurrentContentId))
+                understudyPlugin.Configuration.CharacterOrder.Add(CurrentContentId);
         }
         
-        var charData = plugin.Configuration.Characters[CurrentContentId];
-        charData.Tomestones = plugin.TomestoneManager.UpdateTomestones();
+        var charData = understudyPlugin.Configuration.Characters[CurrentContentId];
+        charData.Tomestones = TomestoneManager.UpdateTomestones();
         
         foreach (var id in ExcludedJobs)
         {
@@ -148,10 +149,10 @@ public class CharacterTracker : IDisposable
             charData.BisSets.Remove(id);
         }
         
-        charData.RaidProgress = plugin.RaidManager.GetRaidDataFromLockoutInfo();
-        charData.Miscellany = plugin.MiscellanyManager.ScanInventories();
+        charData.RaidProgress = understudyPlugin.RaidManager.GetRaidDataFromLockoutInfo();
+        charData.Miscellany = understudyPlugin.MiscellanyManager.ScanInventories();
         
-        plugin.Configuration.Save();
+        understudyPlugin.Configuration.Save();
     }
 
     /// <summary>
@@ -163,9 +164,9 @@ public class CharacterTracker : IDisposable
     {
         var targetId = characterId ?? CurrentContentId;
         if (targetId == 0) return;
-        if (!plugin.Configuration.Characters.TryGetValue(targetId, out var charData)) return;
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(targetId, out var charData)) return;
 
-        var gear = plugin.GearManager.UpdateGear();
+        var gear = understudyPlugin.GearManager.UpdateGear();
         if (gear.JobId == 0) return;
 
         if (ExcludedJobs.Contains(gear.JobId))
@@ -175,37 +176,28 @@ public class CharacterTracker : IDisposable
         }
 
         charData.GearSets[gear.JobId] = gear;
-        plugin.Configuration.Save();
+        understudyPlugin.Configuration.Save();
         log.Information("Tracked gearset for job {JobId} (IL {IL}) for character {CharId}", gear.JobId, gear.AverageItemLevel, targetId);
     }
 
     public void RunOnFramework(Action action)
     {
-        var handler = new FrameworkHandler(action, framework);
-        framework.Update += handler.OnUpdate;
+        var handler = new FrameworkHandler(action, this.framework, this.log);
+        this.framework.Update += handler.OnUpdate;
     }
 
-    private class FrameworkHandler
+    private class FrameworkHandler(Action action, IFramework framework, IPluginLog log)
     {
-        private readonly Action _action;
-        private readonly IFramework _framework;
-
-        public FrameworkHandler(Action action, IFramework framework)
+        public void OnUpdate(IFramework _)
         {
-            _action = action;
-            _framework = framework;
-        }
-
-        public void OnUpdate(IFramework framework)
-        {
-            _framework.Update -= OnUpdate;
+            framework.Update -= OnUpdate;
             try
             {
-                _action();
+                action();
             }
             catch (Exception ex)
             {
-                Plugin.Log.Error(ex, "Error in RunOnFramework action");
+                log.Error(ex, "Error in RunOnFramework action");
             }
         }
     }
@@ -216,7 +208,7 @@ public class CharacterTracker : IDisposable
         RunOnFramework(() =>
         {
             if (targetId == 0) return;
-            if (!plugin.Configuration.Characters.TryGetValue(targetId, out var charData)) return;
+            if (!understudyPlugin.Configuration.Characters.TryGetValue(targetId, out var charData)) return;
 
             if (charData.GearSets.ContainsKey(jobId)) return;
             if (targetId != CurrentContentId) return;
@@ -229,6 +221,7 @@ public class CharacterTracker : IDisposable
         });
     }
 
+    /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
     public void Dispose()
     {
         clientState.Login -= OnLogin;

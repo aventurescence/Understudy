@@ -14,7 +14,7 @@ namespace Understudy.Windows.Components;
 /// </summary>
 public class LoadoutEtroBrowseTab
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly LoadoutPopupShared shared;
     private readonly Action closePopup;
 
@@ -23,9 +23,9 @@ public class LoadoutEtroBrowseTab
     private bool isLoadingEtro = false;
     private string etroSearch = "";
 
-    public LoadoutEtroBrowseTab(Plugin plugin, LoadoutPopupShared shared, Action closePopup)
+    public LoadoutEtroBrowseTab(UnderstudyPlugin understudyPlugin, LoadoutPopupShared shared, Action closePopup)
     {
-        this.plugin = plugin;
+        this.understudyPlugin = understudyPlugin;
         this.shared = shared;
         this.closePopup = closePopup;
     }
@@ -39,7 +39,7 @@ public class LoadoutEtroBrowseTab
         {
             try
             {
-                etroSets = await plugin.EtroBrowseManager.GetEtroSets(shared.ManualJobId);
+                etroSets = await understudyPlugin.EtroBrowseManager.GetEtroSets(shared.ManualJobId);
                 FilterEtroSets();
             }
             finally
@@ -100,7 +100,7 @@ public class LoadoutEtroBrowseTab
         if (!isLoadingEtro && filteredEtroSets.Any())
         {
             var countText = $"{filteredEtroSets.Count} set{(filteredEtroSets.Count != 1 ? "s" : "")}";
-            shared.DrawPill(dl, ImGui.GetCursorScreenPos(), countText, Theme.AccentSecondary);
+            LoadoutPopupShared.DrawPill(dl, ImGui.GetCursorScreenPos(), countText, Theme.AccentSecondary);
             ImGui.Dummy(new Vector2(0, 22));
         }
 
@@ -115,7 +115,7 @@ public class LoadoutEtroBrowseTab
         if (!filteredEtroSets.Any())
         {
             ImGui.Spacing();
-            shared.DrawEmptyState(shared.ManualJobId == 0 ? "Select a job above to browse Etro.gg sets." : "No sets found. Try adjusting your search.");
+            LoadoutPopupShared.DrawEmptyState(shared.ManualJobId == 0 ? "Select a job above to browse Etro.gg sets." : "No sets found. Try adjusting your search.");
             return;
         }
 
@@ -183,16 +183,16 @@ public class LoadoutEtroBrowseTab
 
         var avgIl = set.AverageItemLevel;
         var ilText = $"IL {avgIl}";
-        var ilColor = avgIl >= Theme.ILThresholdMax ? Theme.ILTierMax
-                    : avgIl >= Theme.ILThresholdHigh ? Theme.AccentSuccess
+        var ilColor = avgIl >= Theme.IlThresholdMax ? Theme.IlTierMax
+                    : avgIl >= Theme.IlThresholdHigh ? Theme.AccentSuccess
                     : Theme.AccentWarning;
-        shared.DrawPill(dl, new Vector2(pillX, pillY), ilText, ilColor);
+        LoadoutPopupShared.DrawPill(dl, new Vector2(pillX, pillY), ilText, ilColor);
         pillX += ImGui.CalcTextSize(ilText).X + 24;
 
         if (set.gcd > 0)
         {
             var gcdText = $"GCD {set.gcd:F2}";
-            shared.DrawPill(dl, new Vector2(pillX, pillY), gcdText, Theme.AccentSecondary);
+            LoadoutPopupShared.DrawPill(dl, new Vector2(pillX, pillY), gcdText, Theme.AccentSecondary);
             pillX += ImGui.CalcTextSize(gcdText).X + 24;
         }
 
@@ -202,7 +202,7 @@ public class LoadoutEtroBrowseTab
             var patchSize = ImGui.CalcTextSize(patchText);
             var pillPad = 16f;
             var patchX = rowEnd.X - patchSize.X - pillPad - 28;
-            shared.DrawPill(dl, new Vector2(patchX, pillY), patchText, Theme.TextSecondary);
+            LoadoutPopupShared.DrawPill(dl, new Vector2(patchX, pillY), patchText, Theme.TextSecondary);
         }
 
         var arrowIcon = isExpanded ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight;
@@ -226,8 +226,8 @@ public class LoadoutEtroBrowseTab
         ImGui.Spacing();
         ImGui.Indent(12);
 
-        plugin.EtroBrowseManager.FetchEtroGearsetDetail(set.id);
-        var detail = plugin.EtroBrowseManager.GetCachedGearsetDetail(set.id);
+        understudyPlugin.EtroBrowseManager.FetchEtroGearsetDetail(set.id);
+        var detail = understudyPlugin.EtroBrowseManager.GetCachedGearsetDetail(set.id);
 
         if (detail != null)
         {
@@ -266,7 +266,7 @@ public class LoadoutEtroBrowseTab
                 {
                     SharedDrawHelpers.DrawItemIcon(detail.FoodId, 20f);
                     ImGui.SameLine();
-                    var foodSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+                    var foodSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
                     if (foodSheet != null && foodSheet.TryGetRow(detail.FoodId, out var foodRow))
                         ImGui.TextColored(Theme.AccentPrimary, foodRow.Name.ToString());
                 }
@@ -289,7 +289,7 @@ public class LoadoutEtroBrowseTab
 
         if (ImGui.Button("Import This Loadout Target", new Vector2(240, 32)))
         {
-            plugin.BiSImportManager.ImportFromUrl($"https://etro.gg/gearset/{set.id}", shared.ManualJobId, shared.CurrentCharacterId);
+            understudyPlugin.BiSImportManager.ImportFromUrl($"https://etro.gg/gearset/{set.id}", shared.ManualJobId, shared.CurrentCharacterId);
             closePopup();
         }
         ImGui.PopStyleColor(4);

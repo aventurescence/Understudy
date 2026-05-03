@@ -1,36 +1,26 @@
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
 
 namespace Understudy.Windows.Components;
 
 /// <summary>
 /// "Track" tab within the Loadout popup — captures gear snapshots and shows BiS status.
 /// </summary>
-public class LoadoutTrackTab
+public class LoadoutTrackTab(UnderstudyPlugin understudyPlugin, LoadoutPopupShared shared)
 {
-    private readonly Plugin plugin;
-    private readonly LoadoutPopupShared shared;
-
-    public LoadoutTrackTab(Plugin plugin, LoadoutPopupShared shared)
-    {
-        this.plugin = plugin;
-        this.shared = shared;
-    }
-
     public void Draw()
     {
         ImGui.Spacing();
-        shared.DrawSectionHeader("1. Gear Snapshot", "Capture your currently equipped gear for tracking.");
+        LoadoutPopupShared.DrawSectionHeader("1. Gear Snapshot", "Capture your currently equipped gear for tracking.");
 
         ImGui.Indent(12);
 
-        bool isCurrentCharacter = shared.CurrentCharacterId.HasValue
-            && shared.CurrentCharacterId.Value == plugin.CharacterTracker.CurrentContentId;
+        var isCurrentCharacter = shared.CurrentCharacterId.HasValue
+                                 && shared.CurrentCharacterId.Value == understudyPlugin.CharacterTracker.CurrentContentId;
 
-        bool isCurrentJob = isCurrentCharacter
-            && Plugin.ObjectTable.Length > 0
-            && Plugin.ObjectTable[0] is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc
-            && pc.ClassJob.RowId == shared.ManualJobId;
+        var isCurrentJob = isCurrentCharacter
+                           && UnderstudyPlugin.ObjectTable.Length > 0
+                           && UnderstudyPlugin.ObjectTable[0] is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc
+                           && pc.ClassJob.RowId == shared.ManualJobId;
 
         if (isCurrentJob)
         {
@@ -39,7 +29,7 @@ public class LoadoutTrackTab
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.AccentSuccess with { W = 0.70f });
             if (ImGui.Button("Snapshot Current Gear", new Vector2(260, 36)))
             {
-                plugin.CharacterTracker.TrackCurrentGearset(shared.CurrentCharacterId);
+                understudyPlugin.CharacterTracker.TrackCurrentGearset(shared.CurrentCharacterId);
             }
             ImGui.PopStyleColor(3);
         }
@@ -67,10 +57,10 @@ public class LoadoutTrackTab
         ImGui.Unindent(12);
 
         ImGui.Spacing();
-        shared.DrawAccentSeparator();
+        LoadoutPopupShared.DrawAccentSeparator();
         ImGui.Spacing();
 
-        shared.DrawSectionHeader("2. BiS Target", "Set a Best-in-Slot loadout to compare against (optional).");
+        LoadoutPopupShared.DrawSectionHeader("2. BiS Target", "Set a Best-in-Slot loadout to compare against (optional).");
 
         ImGui.Indent(12);
         ImGui.TextColored(Theme.TextDisabled, "Use the Browse Etro.gg or Import URL tabs to set a BiS target.");
@@ -89,7 +79,7 @@ public class LoadoutTrackTab
         var statusWidth = ImGui.GetContentRegionAvail().X - 24;
 
         if (shared.CurrentCharacterId.HasValue
-            && plugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var charData)
+            && understudyPlugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var charData)
             && charData.BisSets.TryGetValue(shared.ManualJobId, out var bis))
         {
             var cardHeight = 32f;
@@ -102,7 +92,7 @@ public class LoadoutTrackTab
             var pillPadding = new Vector2(8, 3);
             var pillTotalWidth = pillTextSize.X + pillPadding.X * 2;
             var pillPos = statusPos + new Vector2(statusWidth - pillTotalWidth - 14, (cardHeight - pillTextSize.Y - pillPadding.Y * 2) * 0.5f);
-            shared.DrawPill(sdl, pillPos, pillText, Theme.AccentSecondary);
+            LoadoutPopupShared.DrawPill(sdl, pillPos, pillText, Theme.AccentSecondary);
 
             var bisName = bis.Name;
             var maxNameWidth = statusWidth - pillTotalWidth - 42;
@@ -124,7 +114,7 @@ public class LoadoutTrackTab
             if (ImGui.Button("Clear BiS Target", new Vector2(160, 28)))
             {
                 charData.BisSets.Remove(shared.ManualJobId);
-                plugin.Configuration.Save();
+                understudyPlugin.Configuration.Save();
             }
             ImGui.PopStyleColor(3);
         }

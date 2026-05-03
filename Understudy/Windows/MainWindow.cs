@@ -1,94 +1,89 @@
 ﻿using System;
-using System.Linq;
 using System.Numerics;
 using Dalamud.Interface.Windowing;
-using Dalamud.Interface.Colors;
-using Dalamud.Interface.Utility;
-using Dalamud.Bindings.ImGui;
-using Understudy.Managers;
-using Understudy.Models;
 using Understudy.Windows.Components;
 
 namespace Understudy.Windows;
 
 public class MainWindow : Window, IDisposable
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly Sidebar sidebar;
     private readonly LoadoutPopup loadoutPopup;
     private readonly Dashboard dashboard;
     private readonly CharacterDetail characterDetail;
     private readonly Settings settings;
     private enum ViewType { Dashboard, Character, Settings }
-    private ViewType _currentView = ViewType.Dashboard;
-    private ViewType currentView
+
+    private ViewType CurrentView
     {
-        get => _currentView;
+        get;
         set
         {
-            if (_currentView != value)
+            if (field != value)
             {
-                _currentView = value;
+                field = value;
                 RefreshSizeConstraints();
             }
         }
-    }
-    private ulong? selectedCharacterId;
+    } = ViewType.Dashboard;
 
-    public MainWindow(Plugin plugin) : base($"Understudy v{plugin.GetType().Assembly.GetName().Version?.ToString(3)}")
+    public ulong? SelectedCharacterId { get; private set; }
+
+    public MainWindow(UnderstudyPlugin understudyPlugin) : base($"Understudy v{understudyPlugin.GetType().Assembly.GetName().Version?.ToString(3)}")
     {
-        this.plugin = plugin;
-        loadoutPopup = new LoadoutPopup(plugin);
-        settings = new Settings(plugin);
+        this.understudyPlugin = understudyPlugin;
+        loadoutPopup = new LoadoutPopup(understudyPlugin);
+        settings = new Settings(understudyPlugin);
         
-        characterDetail = new CharacterDetail(plugin, 
+        characterDetail = new CharacterDetail(understudyPlugin,
             () => // On Back
             {
-                currentView = ViewType.Dashboard;
-                selectedCharacterId = null;
-                sidebar?.UpdateSelection(null, false);
-                plugin.Configuration.Save();
+                CurrentView = ViewType.Dashboard;
+                SelectedCharacterId = null;
+                sidebar?.UpdateSelection(null);
+                understudyPlugin.Configuration.Save();
             },
             loadoutPopup
         );
         
-        dashboard = new Dashboard(plugin,
+        dashboard = new Dashboard(understudyPlugin,
             id => // On Select Character
             {
-                selectedCharacterId = id;
-                currentView = ViewType.Character;
-                sidebar?.UpdateSelection(id, false);
+                SelectedCharacterId = id;
+                CurrentView = ViewType.Character;
+                sidebar?.UpdateSelection(id);
                 characterDetail.SetCharacter(id);
             }
         );
         dashboard.OnSelectedCharacterDeleted += () =>
         {
-            selectedCharacterId = null;
-            currentView = ViewType.Dashboard;
-            sidebar?.UpdateSelection(null, false);
+            SelectedCharacterId = null;
+            CurrentView = ViewType.Dashboard;
+            sidebar?.UpdateSelection(null);
         };
         
-        sidebar = new Sidebar(plugin, 
+        sidebar = new Sidebar(understudyPlugin,
             id => // On Selection Changed (Character)
             {
                 if (id != null)
                 {
-                    selectedCharacterId = id;
-                    currentView = ViewType.Character;
+                    SelectedCharacterId = id;
+                    CurrentView = ViewType.Character;
                     characterDetail.SetCharacter(id.Value);
-                    sidebar?.UpdateSelection(id, false);
+                    sidebar?.UpdateSelection(id);
                 }
                 else
                 {
-                    selectedCharacterId = null;
-                    currentView = ViewType.Dashboard;
-                    sidebar?.UpdateSelection(null, false);
+                    SelectedCharacterId = null;
+                    CurrentView = ViewType.Dashboard;
+                    sidebar?.UpdateSelection(null);
                 }
             },
             () => // On Settings/Config Requested
             {
-                currentView = ViewType.Settings;
-                selectedCharacterId = null; 
+                CurrentView = ViewType.Settings;
+                SelectedCharacterId = null;
                 sidebar?.UpdateSelection(null, true); // Clear character selection visual
             }
         );
@@ -99,9 +94,9 @@ public class MainWindow : Window, IDisposable
     private void RefreshSizeConstraints()
     {
         var scale = ImGui.GetIO().FontGlobalScale;
-        if (currentView == ViewType.Dashboard || currentView == ViewType.Settings)
+        if (CurrentView is ViewType.Dashboard or ViewType.Settings)
         {
-            this.SizeConstraints = new WindowSizeConstraints
+            SizeConstraints = new WindowSizeConstraints
             {
                 MinimumSize = new Vector2(600f * scale, 400f * scale),
                 MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
@@ -110,7 +105,7 @@ public class MainWindow : Window, IDisposable
         else
         {
             // Keep the larger constraint for Character Detail as requested
-            this.SizeConstraints = new WindowSizeConstraints
+            SizeConstraints = new WindowSizeConstraints
             {
                 MinimumSize = new Vector2(1250, 650),
                 MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
@@ -124,7 +119,7 @@ public class MainWindow : Window, IDisposable
     /// </summary>
     public override void OnOpen()
     {
-        plugin.CharacterTracker.UpdateCharacterData();
+        understudyPlugin.CharacterTracker.UpdateCharacterData();
         RefreshSizeConstraints(); // Ensure constraints match scale on open
     }
 
@@ -133,8 +128,8 @@ public class MainWindow : Window, IDisposable
     /// </summary>
     public void OpenSettings()
     {
-        currentView = ViewType.Settings;
-        sidebar?.UpdateSelection(null, true);
+        CurrentView = ViewType.Settings;
+        sidebar.UpdateSelection(null, true);
         IsOpen = true;
     }
     
@@ -156,11 +151,12 @@ public class MainWindow : Window, IDisposable
         // ── Content Area ─────────────────────────────────────────────
         ImGui.BeginGroup();
         
-        ImGui.BeginChild("Content", new Vector2(0, 0), false);
+        ImGui.BeginChild("Content", new Vector2(0, 0));
 
-        switch (currentView)
+        switch (CurrentView)
         {
             case ViewType.Dashboard:
+            default:
                 dashboard.Draw();
                 break;
             case ViewType.Character:
@@ -170,7 +166,7 @@ public class MainWindow : Window, IDisposable
                 settings.Draw();
                 break;
         }
-        
+
         ImGui.EndChild();
         ImGui.EndGroup();
         
@@ -181,5 +177,6 @@ public class MainWindow : Window, IDisposable
     {
         characterDetail.Dispose();
         loadoutPopup.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

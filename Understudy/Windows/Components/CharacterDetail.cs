@@ -12,7 +12,7 @@ namespace Understudy.Windows.Components;
 
 public class CharacterDetail
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly Action onBackRequested;
     private readonly LoadoutPopup loadoutPopup;
     private readonly LoadoutCard loadoutCard;
@@ -23,36 +23,36 @@ public class CharacterDetail
     private uint? loadoutDragSourceJobId;
     private uint? _scrollToJobId = null;
 
-    public CharacterDetail(Plugin plugin, Action onBackRequested, LoadoutPopup loadoutPopup)
+    public CharacterDetail(UnderstudyPlugin understudyPlugin, Action onBackRequested, LoadoutPopup loadoutPopup)
     {
-        this.plugin = plugin;
+        this.understudyPlugin = understudyPlugin;
         this.onBackRequested = onBackRequested;
         this.loadoutPopup = loadoutPopup;
 
-        var materiaDisplay = new MateriaDisplay(plugin);
-        var bisView = new BiSComparison(plugin, materiaDisplay);
-        upgradePriority = new UpgradePriority(plugin.UpgradePriorityCalculator);
-        loadoutCard = new LoadoutCard(plugin, bisView, materiaDisplay, upgradePriority);
+        var materiaDisplay = new MateriaDisplay(understudyPlugin);
+        var bisView = new BiSComparison(understudyPlugin, materiaDisplay);
+        upgradePriority = new UpgradePriority(understudyPlugin.UpgradePriorityCalculator);
+        loadoutCard = new LoadoutCard(understudyPlugin, bisView, materiaDisplay, upgradePriority);
 
-        plugin.CharacterTracker.JobChanged += OnJobChanged;
+        understudyPlugin.CharacterTracker.OnJobChanged += OnJobChanged;
     }
 
     public void Dispose()
     {
-        plugin.CharacterTracker.JobChanged -= OnJobChanged;
+        understudyPlugin.CharacterTracker.OnJobChanged -= OnJobChanged;
     }
 
     private void OnJobChanged(uint newJobId)
     {
         if (characterId == null) return;
-        if (!plugin.Configuration.Characters.TryGetValue(characterId.Value, out var data)) return;
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(characterId.Value, out var data)) return;
 
         if (data.GearSets.ContainsKey(newJobId))
         {
-            plugin.CharacterTracker.TrackCurrentGearset(characterId.Value);
+            understudyPlugin.CharacterTracker.TrackCurrentGearset(characterId.Value);
         }
 
-        bool jobHasLoadout = data.GearSets.ContainsKey(newJobId) || data.BisSets.ContainsKey(newJobId);
+        var jobHasLoadout = data.GearSets.ContainsKey(newJobId) || data.BisSets.ContainsKey(newJobId);
         if (jobHasLoadout)
             _scrollToJobId = newJobId;
     }
@@ -64,7 +64,7 @@ public class CharacterDetail
 
     public void Draw()
     {
-        if (characterId == null || !plugin.Configuration.Characters.TryGetValue(characterId.Value, out var data))
+        if (characterId == null || !understudyPlugin.Configuration.Characters.TryGetValue(characterId.Value, out var data))
             return;
 
         ImGui.Indent(12f);
@@ -147,7 +147,7 @@ public class CharacterDetail
             ImGui.PopStyleColor();
 
             ImGui.TableNextRow();
-            var raidImageIds = plugin.RaidManager.GetAllRaidImageIds();
+            var raidImageIds = understudyPlugin.RaidManager.GetAllRaidImageIds();
             SharedDrawHelpers.DrawRaidBox("M1", data.RaidProgress.M1, raidImageIds?.GetValueOrDefault("M1") ?? 0);
             SharedDrawHelpers.DrawRaidBox("M2", data.RaidProgress.M2, raidImageIds?.GetValueOrDefault("M2") ?? 0);
             SharedDrawHelpers.DrawRaidBox("M3", data.RaidProgress.M3, raidImageIds?.GetValueOrDefault("M3") ?? 0);
@@ -206,7 +206,7 @@ public class CharacterDetail
                 data.GearSets.TryGetValue(jobId, out var gearSet);
                 data.BisSets.TryGetValue(jobId, out var bisData);
 
-                uint? activeJobId = plugin.CharacterTracker.CurrentJobId != 0 ? plugin.CharacterTracker.CurrentJobId : null;
+                uint? activeJobId = understudyPlugin.CharacterTracker.CurrentJobId != 0 ? understudyPlugin.CharacterTracker.CurrentJobId : null;
                 loadoutCard.Draw(jobId, gearSet, bisData, ref jobToRemove, ref bisToRemove, ref dragSourceJob, ref dragTargetJob, characterId, activeJobId);
             }
 
@@ -226,7 +226,7 @@ public class CharacterDetail
                     data.LoadoutOrder.RemoveAt(srcIdx);
                     var insertIdx = dstIdx > srcIdx ? dstIdx - 1 : dstIdx;
                     data.LoadoutOrder.Insert(insertIdx, loadoutDragSourceJobId.Value);
-                    plugin.Configuration.Save();
+                    understudyPlugin.Configuration.Save();
                 }
                 loadoutDragSourceJobId = null;
             }
@@ -240,13 +240,13 @@ public class CharacterDetail
                 if (data.BisSets.ContainsKey(jobToRemove.Value))
                     data.BisSets.Remove(jobToRemove.Value);
                 data.LoadoutOrder.Remove(jobToRemove.Value);
-                plugin.Configuration.Save();
+                understudyPlugin.Configuration.Save();
             }
 
             if (bisToRemove.HasValue)
             {
                 data.BisSets.Remove(bisToRemove.Value);
-                plugin.Configuration.Save();
+                understudyPlugin.Configuration.Save();
             }
         },
         headerAction: () =>
@@ -288,7 +288,7 @@ public class CharacterDetail
                     if (sortClicked)
                     {
                         data.LoadoutOrder.Clear();
-                        plugin.Configuration.Save();
+                        understudyPlugin.Configuration.Save();
                     }
 
                     if (ImGui.IsItemHovered())
@@ -392,7 +392,7 @@ public class CharacterDetail
 
     private void DrawMiscellanySection(MiscellanyData misc)
     {
-        var miscManager = plugin.MiscellanyManager;
+        var miscManager = understudyPlugin.MiscellanyManager;
         if (miscManager == null) return;
 
         const float iconSize = 40f;

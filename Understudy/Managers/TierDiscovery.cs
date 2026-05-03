@@ -95,17 +95,17 @@ public class TierDiscovery
             return;
         }
 
-        var maxIL = tomeEntries.Max(e => e.ItemLevel);
-        var currentTomeEntries = tomeEntries.Where(e => e.ItemLevel == maxIL).ToList();
-        TomeGearItemLevel = maxIL;
-        FoodMinItemLevel = maxIL > 90 ? maxIL - 90 : 1;
+        var maxIl = tomeEntries.Max(e => e.ItemLevel);
+        var currentTomeEntries = tomeEntries.Where(e => e.ItemLevel == maxIl).ToList();
+        TomeGearItemLevel = maxIl;
+        FoodMinItemLevel = maxIl > 90 ? maxIl - 90 : 1;
 
         var tomeGearIds = new HashSet<uint>(currentTomeEntries.Select(e => e.ReceivedItemId));
         var tomeGearNames = currentTomeEntries.Select(e => e.ReceivedName).Distinct().ToList();
         BaseTomeGearPrefix = FindCommonPrefix(tomeGearNames);
 
         log.Information("[TierDiscovery] Tome gear: iLvl={IL}, prefix=\"{Prefix}\", {Count} items",
-            maxIL, BaseTomeGearPrefix, tomeGearIds.Count);
+            maxIl, BaseTomeGearPrefix, tomeGearIds.Count);
 
         // ── Phase 2: Find universal tomestone from weapon entries ──
 
@@ -119,7 +119,7 @@ public class TierDiscovery
             {
                 foreach (var shopEntry in shop.Item)
                 {
-                    bool hasThisItem = false;
+                    var hasThisItem = false;
                     foreach (var recv in shopEntry.ReceiveItems)
                     {
                         if (recv.Item.IsValid && recv.Item.RowId == entry.ReceivedItemId)
@@ -155,7 +155,7 @@ public class TierDiscovery
         {
             foreach (var entry in shop.Item)
             {
-                bool hasTomeGearCost = false;
+                var hasTomeGearCost = false;
                 var otherCostItems = new List<(uint Id, string Name, ushort Icon)>();
 
                 foreach (var cost in entry.ItemCosts)
@@ -213,15 +213,14 @@ public class TierDiscovery
         // ── Phase 4: Find book exchange shops → savage prefix + books ──
 
         var bookCostItems = new Dictionary<uint, string>(); // itemId -> name
-        var savageNames = new List<string>();
-        uint savageMaxIL = 0;
+        uint savageMaxIl = 0;
 
         foreach (var shop in shopSheet)
         {
             foreach (var entry in shop.Item)
             {
                 var bookCosts = new List<(uint Id, string Name, ushort Icon)>();
-                bool hasTomeCost = false;
+                var hasTomeCost = false;
 
                 foreach (var cost in entry.ItemCosts)
                 {
@@ -244,9 +243,7 @@ public class TierDiscovery
                     var name = recvItem.Name.ToString();
                     if (string.IsNullOrEmpty(name)) continue;
 
-                    if (il > savageMaxIL) savageMaxIL = il;
-                    if (il >= savageMaxIL)
-                        savageNames.Add(name);
+                    if (il > savageMaxIl) savageMaxIl = il;
                 }
 
                 foreach (var book in bookCosts)
@@ -254,14 +251,14 @@ public class TierDiscovery
             }
         }
 
-        if (savageMaxIL > 0)
+        if (savageMaxIl > 0)
         {
             var filteredSavageNames = new List<string>();
             foreach (var shop in shopSheet)
             {
                 foreach (var entry in shop.Item)
                 {
-                    bool hasBook = false;
+                    var hasBook = false;
                     foreach (var cost in entry.ItemCosts)
                     {
                         if (cost.ItemCost.IsValid && bookCostItems.ContainsKey(cost.ItemCost.RowId))
@@ -272,7 +269,7 @@ public class TierDiscovery
                     foreach (var recv in entry.ReceiveItems)
                     {
                         if (!recv.Item.IsValid || recv.Item.RowId == 0) continue;
-                        if (recv.Item.Value.LevelItem.RowId == savageMaxIL)
+                        if (recv.Item.Value.LevelItem.RowId == savageMaxIl)
                             filteredSavageNames.Add(recv.Item.Value.Name.ToString());
                     }
                 }
@@ -282,21 +279,21 @@ public class TierDiscovery
                 SavageGearPrefix = FindCommonPrefix(filteredSavageNames.Distinct().ToList());
         }
 
-        log.Information("[TierDiscovery] Savage prefix: \"{Prefix}\", iLvl={IL}", SavageGearPrefix, savageMaxIL);
+        log.Information("[TierDiscovery] Savage prefix: \"{Prefix}\", iLvl={IL}", SavageGearPrefix, savageMaxIl);
 
-        if (savageMaxIL > 0)
+        if (savageMaxIl > 0)
         {
             var currentTierBookIds = new HashSet<uint>();
             foreach (var shop in shopSheet)
             {
                 foreach (var entry in shop.Item)
                 {
-                    bool yieldsCurrentTier = false;
+                    var yieldsCurrentTier = false;
                     foreach (var recv in entry.ReceiveItems)
                     {
                         if (!recv.Item.IsValid || recv.Item.RowId == 0) continue;
                         var il = recv.Item.Value.LevelItem.RowId;
-                        if (il >= savageMaxIL - 10)
+                        if (il >= savageMaxIl - 10)
                         { yieldsCurrentTier = true; break; }
                     }
                     if (!yieldsCurrentTier) continue;
@@ -322,7 +319,7 @@ public class TierDiscovery
 
             foreach (var (id, name) in bookCostItems)
             {
-                int floor = DetermineFloor(name);
+                var floor = DetermineFloor(name);
                 if (floor > 0)
                 {
                     var key = $"M{floor}";
@@ -419,7 +416,7 @@ public class TierDiscovery
     {
         var materialSuffixes = new[] { " Twine", " Glaze", " Solvent", " Ester" };
 
-        uint knownId = SolventItemId != 0 ? SolventItemId : TwineItemId != 0 ? TwineItemId : GlazeItemId;
+        var knownId = SolventItemId != 0 ? SolventItemId : TwineItemId != 0 ? TwineItemId : GlazeItemId;
         string? prefix = null;
 
         if (knownId != 0 && itemSheet.TryGetRow(knownId, out var knownItem))
@@ -480,8 +477,13 @@ public class TierDiscovery
 
     private static string FindCommonPrefix(List<string> names)
     {
-        if (names.Count == 0) return string.Empty;
-        if (names.Count == 1) return names[0];
+        switch (names.Count)
+        {
+            case 0:
+                return string.Empty;
+            case 1:
+                return names[0];
+        }
 
         var prefix = names[0];
         foreach (var name in names.Skip(1))
@@ -508,7 +510,6 @@ public class TierDiscovery
         if (name.EndsWith(" IV", StringComparison.Ordinal)) return 4;
         if (name.EndsWith(" III", StringComparison.Ordinal)) return 3;
         if (name.EndsWith(" II", StringComparison.Ordinal)) return 2;
-        if (name.EndsWith(" I", StringComparison.Ordinal)) return 1;
-        return 0;
+        return name.EndsWith(" I", StringComparison.Ordinal) ? 1 : 0;
     }
 }

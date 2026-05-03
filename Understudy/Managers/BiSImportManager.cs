@@ -13,7 +13,7 @@ public class BiSImportManager
 {
     private class EtroFoodItem { public uint id { get; set; } public uint item { get; set; } }
     private Dictionary<uint, uint>? cachedEtroFoodMap = null;
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly IDataManager dataManager;
     private readonly IPluginLog log;
 
@@ -23,16 +23,16 @@ public class BiSImportManager
     public bool IsLoading { get; private set; }
     public string LastError { get; private set; } = string.Empty;
 
-    public BiSImportManager(Plugin plugin, IDataManager dataManager, IPluginLog log)
+    public BiSImportManager(UnderstudyPlugin understudyPlugin, IDataManager dataManager, IPluginLog log)
     {
-        this.plugin = plugin;
+        this.understudyPlugin = understudyPlugin;
         this.dataManager = dataManager;
         this.log = log;
     }
 
     public void ImportFromUrl(string url, uint jobId, ulong? characterId = null)
     {
-        var targetId = characterId ?? Plugin.PlayerState.ContentId;
+        var targetId = characterId ?? UnderstudyPlugin.PlayerState.ContentId;
         Task.Run(async () => await ImportAsync(url, jobId, targetId));
     }
 
@@ -41,7 +41,7 @@ public class BiSImportManager
         IsLoading = true;
         LastError = string.Empty;
 
-        if (plugin.CharacterTracker.IsJobExcluded(jobId))
+        if (CharacterTracker.IsJobExcluded(jobId))
         {
             log.Warning($"Attempted to import BiS for excluded job {jobId}");
             LastError = "This job is excluded from tracking.";
@@ -56,7 +56,7 @@ public class BiSImportManager
             if (etroMatch.Success)
             {
                 await ImportEtro(etroMatch.Groups[1].Value, jobId, url, targetCharacterId);
-                plugin.CharacterTracker.CheckAndTrackGear(jobId, targetCharacterId);
+                understudyPlugin.CharacterTracker.CheckAndTrackGear(jobId, targetCharacterId);
                 return;
             }
 
@@ -64,7 +64,7 @@ public class BiSImportManager
             if (xivMatch.Success)
             {
                 await ImportXivGear(xivMatch.Groups[1].Value, xivMatch.Groups[2].Value, jobId, url, targetCharacterId);
-                plugin.CharacterTracker.CheckAndTrackGear(jobId, targetCharacterId);
+                understudyPlugin.CharacterTracker.CheckAndTrackGear(jobId, targetCharacterId);
                 return;
             }
 
@@ -104,7 +104,7 @@ public class BiSImportManager
 
     private async Task ImportEtro(string id, uint jobId, string originalUrl, ulong targetCharacterId)
     {
-        var response = await plugin.HttpClient.GetStringAsync($"https://etro.gg/api/gearsets/{id}");
+        var response = await understudyPlugin.HttpClient.GetStringAsync($"https://etro.gg/api/gearsets/{id}");
         var data = System.Text.Json.JsonSerializer.Deserialize<EtroResponse>(response);
         if (data == null) throw new Exception("Empty response from Etro");
 
@@ -130,13 +130,13 @@ public class BiSImportManager
 
             if (data.materia != null)
             {
-                Plugin.Log.Debug($"[Understudy] Etro: Looking for materia. SlotId: {slotId}, ItemId: {itemId}, KeyOverride: {keyOverride}");
+                UnderstudyPlugin.Log.Debug($"[Understudy] Etro: Looking for materia. SlotId: {slotId}, ItemId: {itemId}, KeyOverride: {keyOverride}");
                 if (data.materia.TryGetValue(keyOverride, out var slots) ||
                     data.materia.TryGetValue(key, out slots) ||
                     data.materia.TryGetValue(key + "R", out slots) ||
                     data.materia.TryGetValue(key + "L", out slots))
                 {
-                    Plugin.Log.Debug($"[Understudy] Etro: Found materia for slot {slotId}.");
+                    UnderstudyPlugin.Log.Debug($"[Understudy] Etro: Found materia for slot {slotId}.");
                     for (int i = 1; i <= 5; i++)
                     {
                         if (slots.TryGetValue(i.ToString(), out var matId))
@@ -145,7 +145,7 @@ public class BiSImportManager
                 }
                 else
                 {
-                    Plugin.Log.Warning($"[Understudy] Etro: NO materia found for slot {slotId}. Tried keys: {keyOverride}, {key}, {key}R, {key}L");
+                    UnderstudyPlugin.Log.Warning($"[Understudy] Etro: NO materia found for slot {slotId}. Tried keys: {keyOverride}, {key}, {key}R, {key}L");
                 }
             }
 
@@ -177,7 +177,7 @@ public class BiSImportManager
 
     private async Task ImportXivGear(string shortcode, string setIndexStr, uint jobId, string originalUrl, ulong targetCharacterId)
     {
-        var json = await plugin.HttpClient.GetStringAsync($"https://api.xivgear.app/shortlink/{shortcode}");
+        var json = await understudyPlugin.HttpClient.GetStringAsync($"https://api.xivgear.app/shortlink/{shortcode}");
 
         XGSet? targetSet = null;
 
@@ -306,7 +306,7 @@ public class BiSImportManager
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, $"[Understudy] Failed to fetch Etro food mapping for id {etroFoodId}");
+            UnderstudyPlugin.Log.Warning(ex, $"[Understudy] Failed to fetch Etro food mapping for id {etroFoodId}");
         }
         return 0;
     }
@@ -314,7 +314,7 @@ public class BiSImportManager
     private async Task EnsureEtroFoodMapLoaded()
     {
         if (cachedEtroFoodMap != null) return;
-        var foodJson = await plugin.HttpClient.GetStringAsync("https://etro.gg/api/food/");
+        var foodJson = await understudyPlugin.HttpClient.GetStringAsync("https://etro.gg/api/food/");
         var foodList = System.Text.Json.JsonSerializer.Deserialize<List<EtroFoodItem>>(foodJson);
         if (foodList != null)
             cachedEtroFoodMap = foodList.ToDictionary(f => f.id, f => f.item);
@@ -324,23 +324,23 @@ public class BiSImportManager
     {
         if (characterId == 0) return;
 
-        if (plugin.CharacterTracker.IsJobExcluded(jobId)) return;
+        if (CharacterTracker.IsJobExcluded(jobId)) return;
 
-        if (plugin.Configuration.Characters.TryGetValue(characterId, out var charData))
+        if (understudyPlugin.Configuration.Characters.TryGetValue(characterId, out var charData))
         {
             charData.BisSets[jobId] = bis;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.Save();
         }
     }
 
     public void SetBiSItem(uint jobId, int slotId, uint itemId, string name, uint itemLevel, List<uint> materia, ulong? characterId = null)
     {
-        var contentId = characterId ?? Plugin.PlayerState.ContentId;
+        var contentId = characterId ?? UnderstudyPlugin.PlayerState.ContentId;
         if (contentId == 0) return;
 
-        if (plugin.CharacterTracker.IsJobExcluded(jobId)) return;
+        if (CharacterTracker.IsJobExcluded(jobId)) return;
 
-        if (!plugin.Configuration.Characters.TryGetValue(contentId, out var charData))
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(contentId, out var charData))
             return;
 
         if (!charData.BisSets.TryGetValue(jobId, out var set))
@@ -369,7 +369,7 @@ public class BiSImportManager
             set.Items[slotId] = newItem;
         }
 
-        plugin.Configuration.Save();
+        understudyPlugin.Configuration.Save();
     }
 
     private void ClassifyItem(BiSItem item)
@@ -380,10 +380,10 @@ public class BiSImportManager
 
     public void SetBiSFood(uint jobId, uint foodItemId, ulong? characterId = null)
     {
-        var contentId = characterId ?? Plugin.PlayerState.ContentId;
+        var contentId = characterId ?? UnderstudyPlugin.PlayerState.ContentId;
         if (contentId == 0) return;
 
-        if (!plugin.Configuration.Characters.TryGetValue(contentId, out var charData))
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(contentId, out var charData))
             return;
 
         if (!charData.BisSets.TryGetValue(jobId, out var set))
@@ -393,6 +393,6 @@ public class BiSImportManager
         }
 
         set.FoodId = foodItemId;
-        plugin.Configuration.Save();
+        understudyPlugin.Configuration.Save();
     }
 }

@@ -2,39 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
-using Dalamud.Bindings.ImGui;
 
 namespace Understudy.Windows.Components;
 
 /// <summary>
 /// Renders materia comparison icons (current vs BiS) with match/mismatch/ghost states.
 /// </summary>
-public class MateriaDisplay
+public class MateriaDisplay(UnderstudyPlugin understudyPlugin)
 {
-    private readonly Plugin plugin;
-
-    public MateriaDisplay(Plugin plugin)
-    {
-        this.plugin = plugin;
-    }
-
     public void DrawMateriaRow(List<uint>? currentMateria, List<uint>? bisMateria)
     {
         if (currentMateria == null && bisMateria == null) return;
 
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
         if (sheet == null) return;
 
-        float size = 20f;
-        var spacing = 2f;
+        const float size = 20f;
+        const float spacing = 2f;
         var startPos = ImGui.GetCursorScreenPos();
         var drawList = ImGui.GetWindowDrawList();
 
-        var currentList = currentMateria?.Where(x => x != 0).ToList() ?? new List<uint>();
-        var neededList = bisMateria?.Where(x => x != 0).ToList() ?? new List<uint>();
+        var currentList = currentMateria?.Where(x => x != 0).ToList() ?? [];
+        var neededList = bisMateria?.Where(x => x != 0).ToList() ?? [];
 
         var expectedNames = neededList.Select(id => sheet.TryGetRow(id, out var r) ? r.Name.ToString() : $"#{id}").ToList();
         var expectedTooltip = expectedNames.Count > 0 ? "Expected one of:\n" + string.Join("\n", expectedNames.Select(n => $"- {n}")) : "No materia expected";
@@ -70,7 +61,7 @@ public class MateriaDisplay
             return;
         }
 
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
         if (sheet == null)
         {
             ImGui.Dummy(new Vector2(size, size));
@@ -97,38 +88,24 @@ public class MateriaDisplay
         ImGui.Dummy(new Vector2(drawIndex * (size + spacing), size));
     }
 
-    public void DrawMateriaIndicators(List<uint>? materia)
-    {
-        if (materia == null || !materia.Any(m => m > 0)) return;
-
-        ImGui.SameLine(0, 4);
-        ImGui.PushFont(UiBuilder.IconFont);
-        foreach (var m in materia.Where(x => x > 0))
-        {
-            ImGui.TextColored(new Vector4(0.5f, 0.8f, 1f, 0.8f), FontAwesomeIcon.Circle.ToIconString());
-            ImGui.SameLine(0, 2);
-        }
-        ImGui.PopFont();
-    }
-
     private void DrawMateriaIcon(ImDrawListPtr drawList, Lumina.Excel.ExcelSheet<Lumina.Excel.Sheets.Item> sheet, Vector2 startPos, int index, uint matId, bool isGhost, bool isError, bool isValid, bool isMissing, string? expectedTooltip)
     {
         if (!sheet.TryGetRow(matId, out var itemRow)) return;
 
-        float size = 20f;
-        var spacing = 2f;
+        const float size = 20f;
+        const float spacing = 2f;
 
         IDalamudTextureWrap? iconWrap = null;
 
-        int grade = plugin.MateriaTextures.GetGradeForItem(matId);
+        var grade = understudyPlugin.MateriaTextures.GetGradeForItem(matId);
         if (grade >= 0)
         {
-            iconWrap = plugin.MateriaTextures.GetIcon(grade);
+            iconWrap = understudyPlugin.MateriaTextures.GetIcon(grade);
         }
 
         if (iconWrap == null)
         {
-            var iconTex = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(itemRow.Icon));
+            var iconTex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new GameIconLookup(itemRow.Icon));
             if (iconTex.TryGetWrap(out var w, out _)) iconWrap = w;
         }
 
@@ -137,7 +114,7 @@ public class MateriaDisplay
             var pMin = startPos + new Vector2(index * (size + spacing), 0);
             var pMax = pMin + new Vector2(size, size);
 
-            uint color = isGhost ? ImGui.GetColorU32(new Vector4(1, 1, 1, 0.4f)) : 0xFFFFFFFF;
+            var color = isGhost ? ImGui.GetColorU32(new Vector4(1, 1, 1, 0.4f)) : 0xFFFFFFFF;
             drawList.AddImage(iconWrap.Handle, pMin, pMax, Vector2.Zero, Vector2.One, color);
 
             if (isError)
@@ -158,10 +135,10 @@ public class MateriaDisplay
                     ImGui.TextColored(Theme.TextSecondary, status);
                 }
 
-                var (paramId, statValue) = plugin.StatCalculator.GetMateriaStatBonus(matId);
+                var (paramId, statValue) = understudyPlugin.StatCalculator.GetMateriaStatBonus(matId);
                 if (paramId != 0)
                 {
-                    var statName = plugin.StatCalculator.GetStatName(paramId);
+                    var statName = understudyPlugin.StatCalculator.GetStatName(paramId);
                     ImGui.TextColored(Theme.AccentSecondary, $"+{statValue} {statName}");
                 }
 

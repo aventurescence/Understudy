@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
 using Understudy.Models;
 
 namespace Understudy.Windows.Components;
@@ -9,22 +8,11 @@ namespace Understudy.Windows.Components;
 /// <summary>
 /// Renders BiS progress bar, slot-by-slot comparison, and acquisition cost summary.
 /// </summary>
-public class BiSComparison
+public class BiSComparison(UnderstudyPlugin understudyPlugin, MateriaDisplay materiaDisplay)
 {
-    private readonly Plugin plugin;
-    private readonly MateriaDisplay materiaDisplay;
-
-    public BiSComparison(Plugin plugin, MateriaDisplay materiaDisplay)
-    {
-        this.plugin = plugin;
-        this.materiaDisplay = materiaDisplay;
-    }
-
-
-
     public void DrawComparatorSplit(List<BiSSlotComparison> comparisons, BiSData? bisData)
     {
-        var width = ImGui.GetContentRegionAvail().X - Theme.CardPadding * 2;
+        var width = ImGui.GetContentRegionAvail().X - (Theme.CardPadding * 2);
         if (ImGui.BeginTable("CmpSplit", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg, new Vector2(width, 0)))
         {
             try
@@ -34,10 +22,10 @@ public class BiSComparison
                 ImGui.TableNextRow();
 
                 ImGui.TableNextColumn();
-                DrawComparatorColumn(comparisons, new[] { 0, 1, 2, 3, 4, 6, 7 });
+                DrawComparatorColumn(comparisons, [0, 1, 2, 3, 4, 6, 7]);
 
                 ImGui.TableNextColumn();
-                DrawComparatorColumn(comparisons, new[] { 8, 9, 10, 11, 12 });
+                DrawComparatorColumn(comparisons, [8, 9, 10, 11, 12]);
                 
                 if (bisData != null && bisData.FoodId != 0)
                 {
@@ -46,7 +34,7 @@ public class BiSComparison
                     SharedDrawHelpers.DrawItemIcon(bisData.FoodId, 32f);
                     ImGui.SameLine();
 
-                    var itemSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+                    var itemSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
                     if (itemSheet != null && itemSheet.TryGetRow(bisData.FoodId, out var foodItem))
                     {
                         ImGui.TextColored(Theme.AccentPrimary, foodItem.Name.ToString());
@@ -59,13 +47,13 @@ public class BiSComparison
                             ImGui.TextColored(Theme.AccentPrimary, foodItem.Name.ToString());
                             ImGui.TextColored(Theme.TextDisabled, "(HQ)");
                             ImGui.Separator();
-                            var foodInfo = plugin.StatCalculator.GetFoodStatInfo(bisData.FoodId);
+                            var foodInfo = understudyPlugin.StatCalculator.GetFoodStatInfo(bisData.FoodId);
                             foreach (var fi in foodInfo)
                             {
                                 if (fi.IsRelative)
-                                    ImGui.TextColored(Theme.TextSecondary, $"{fi.StatName}: +{fi.Percent}%% (max {fi.MaxHQ})");
+                                    ImGui.TextColored(Theme.TextSecondary, $"{fi.StatName}: +{fi.Percent}%% (max {fi.MaxHq})");
                                 else
-                                    ImGui.TextColored(Theme.TextSecondary, $"{fi.StatName}: +{fi.MaxHQ}");
+                                    ImGui.TextColored(Theme.TextSecondary, $"{fi.StatName}: +{fi.MaxHq}");
                             }
                             ImGui.EndTooltip();
                         }
@@ -90,7 +78,7 @@ public class BiSComparison
 
             ImGui.AlignTextToFramePadding();
 
-            if (comp != null && comp.CurrentItem != null)
+            if (comp is { CurrentItem: not null })
             {
                 SharedDrawHelpers.DrawItemIcon(comp.CurrentItem.ItemId, 32f);
                 ImGui.SameLine();
@@ -98,7 +86,7 @@ public class BiSComparison
                 if (comp.IsOwned)
                 {
                     ImGui.TextColored(Theme.AccentSuccess, comp.CurrentItem.Name);
-                    bool ownedHovered = ImGui.IsItemHovered();
+                    var ownedHovered = ImGui.IsItemHovered();
                     ImGui.SameLine();
                     materiaDisplay.DrawMateriaRow(comp.CurrentItem.Materia, comp.BiSItem?.Materia);
 
@@ -108,7 +96,7 @@ public class BiSComparison
                 else
                 {
                     ImGui.TextColored(Theme.AccentDanger, comp.CurrentItem.Name);
-                    bool nameHovered = ImGui.IsItemHovered();
+                    var nameHovered = ImGui.IsItemHovered();
 
                     ImGui.SameLine();
                     materiaDisplay.DrawMateriaOnly(comp.CurrentItem.Materia);
@@ -151,12 +139,12 @@ public class BiSComparison
 
     public void DrawCompactCostSummary(AcquisitionCosts costs)
     {
-        bool hasCosts = costs.TomestonesNeeded > 0
-            || costs.UniversalTomestonesNeeded > 0
-            || costs.BooksNeeded.Values.Any(v => v > 0)
-            || costs.TwineNeeded > 0
-            || costs.GlazeNeeded > 0
-            || costs.SolventNeeded > 0;
+        var hasCosts = costs.TomestonesNeeded > 0
+                       || costs.UniversalTomestonesNeeded > 0
+                       || costs.BooksNeeded.Values.Any(v => v > 0)
+                       || costs.TwineNeeded > 0
+                       || costs.GlazeNeeded > 0
+                       || costs.SolventNeeded > 0;
 
         if (!hasCosts) return;
 
@@ -171,7 +159,7 @@ public class BiSComparison
 
         if (costs.UniversalTomestonesNeeded > 0)
         {
-            SharedDrawHelpers.DrawIconWithCount(plugin.MiscellanyManager.GetUniversalTomestoneIconId(), 28, costs.UniversalTomestonesNeeded, "Universal Tomestone");
+            SharedDrawHelpers.DrawIconWithCount(understudyPlugin.MiscellanyManager.GetUniversalTomestoneIconId(), 28, costs.UniversalTomestonesNeeded, "Universal Tomestone");
             ImGui.SameLine(0, 6);
         }
 
@@ -179,26 +167,26 @@ public class BiSComparison
         {
             if (costs.BooksNeeded[k] > 0)
             {
-                SharedDrawHelpers.DrawIconWithCount(plugin.MiscellanyManager.GetBookIconId(k), 28, costs.BooksNeeded[k], $"{k} Books");
+                SharedDrawHelpers.DrawIconWithCount(understudyPlugin.MiscellanyManager.GetBookIconId(k), 28, costs.BooksNeeded[k], $"{k} Books");
                 ImGui.SameLine(0, 6);
             }
         }
 
         if (costs.TwineNeeded > 0)
         {
-            SharedDrawHelpers.DrawIconWithCount(plugin.MiscellanyManager.GetTwineIconId(), 28, costs.TwineNeeded, "Twine");
+            SharedDrawHelpers.DrawIconWithCount(understudyPlugin.MiscellanyManager.GetTwineIconId(), 28, costs.TwineNeeded, "Twine");
             ImGui.SameLine(0, 6);
         }
 
         if (costs.GlazeNeeded > 0)
         {
-            SharedDrawHelpers.DrawIconWithCount(plugin.MiscellanyManager.GetGlazeIconId(), 28, costs.GlazeNeeded, "Glaze");
+            SharedDrawHelpers.DrawIconWithCount(understudyPlugin.MiscellanyManager.GetGlazeIconId(), 28, costs.GlazeNeeded, "Glaze");
             ImGui.SameLine(0, 6);
         }
 
         if (costs.SolventNeeded > 0)
         {
-            SharedDrawHelpers.DrawIconWithCount(plugin.MiscellanyManager.GetSolventIconId(), 28, costs.SolventNeeded, "Solvent");
+            SharedDrawHelpers.DrawIconWithCount(understudyPlugin.MiscellanyManager.GetSolventIconId(), 28, costs.SolventNeeded, "Solvent");
             ImGui.SameLine(0, 6);
         }
 
@@ -216,14 +204,14 @@ public class BiSComparison
 
     private void DrawGearStatsTooltipContent(uint itemId, List<uint>? materia)
     {
-        var (stats, materiaDetails) = plugin.StatCalculator.CalcMeldedStats(itemId, materia);
-        var baseStats = plugin.StatCalculator.CalcGearStats(itemId);
+        var (stats, materiaDetails) = understudyPlugin.StatCalculator.CalcMeldedStats(itemId, materia);
+        var baseStats = understudyPlugin.StatCalculator.CalcGearStats(itemId);
 
         ImGui.TextColored(Theme.TextSecondary, "Stats:");
         foreach (var (paramId, totalValue) in stats.OrderBy(kv => kv.Key))
         {
-            var name = plugin.StatCalculator.GetStatName(paramId);
-            var baseVal = baseStats.TryGetValue(paramId, out var bv) ? bv : 0;
+            var name = understudyPlugin.StatCalculator.GetStatName(paramId);
+            var baseVal = baseStats.GetValueOrDefault(paramId, 0);
             var meldVal = totalValue - baseVal;
 
             if (meldVal > 0)
@@ -247,21 +235,20 @@ public class BiSComparison
 
     public void DrawStatSummary(Dictionary<int, BiSItem> items, uint foodId)
     {
-        var totals = plugin.StatCalculator.CalcFullSetStats(items, foodId);
+        var totals = understudyPlugin.StatCalculator.CalcFullSetStats(items, foodId);
         if (totals.Count == 0) return;
 
         var substatOrder = new uint[] { 27, 44, 22, 19, 6, 45, 46 }; // CRT, DET, DH, TEN, PIE, SKS, SPS
-        var mainStats = new uint[] { 1, 2, 3, 4, 5 }; // STR, DEX, VIT, INT, MND
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.TextSecondary, "  Stat Totals:");
         ImGui.SameLine();
 
-        bool first = true;
+        var first = true;
         foreach (var paramId in substatOrder)
         {
             if (!totals.TryGetValue(paramId, out var value) || value == 0) continue;
-            var name = plugin.StatCalculator.GetStatName(paramId);
+            var name = understudyPlugin.StatCalculator.GetStatName(paramId);
             var abbr = paramId switch
             {
                 27 => "CRT",
@@ -282,19 +269,19 @@ public class BiSComparison
         ImGui.NewLine();
     }
 
-    private void DrawCostPill(Vector4 color, string text)
+    private static void DrawCostPill(Vector4 color, string text)
     {
         var dl = ImGui.GetWindowDrawList();
         var pos = ImGui.GetCursorScreenPos();
         var size = ImGui.CalcTextSize(text);
         var pillPad = new Vector2(8, 2);
 
-        dl.AddRectFilled(pos, pos + size + pillPad * 2,
+        dl.AddRectFilled(pos, pos + size + (pillPad * 2),
             ImGui.GetColorU32(Theme.CostPillBg), 8f);
-        dl.AddRect(pos, pos + size + pillPad * 2,
+        dl.AddRect(pos, pos + size + (pillPad * 2),
             ImGui.GetColorU32(color with { W = 0.35f }), 8f);
         dl.AddText(pos + pillPad, ImGui.GetColorU32(color), text);
 
-        ImGui.Dummy(size + pillPad * 2);
+        ImGui.Dummy(size + (pillPad * 2));
     }
 }
