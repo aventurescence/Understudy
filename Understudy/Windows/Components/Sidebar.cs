@@ -1,21 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Numerics;
-using Dalamud.Interface;
-using Dalamud.Interface.Colors;
 using Dalamud.Interface.Textures;
-using Dalamud.Interface.Textures.TextureWraps;
-using Dalamud.Interface.Utility;
-using Dalamud.Bindings.ImGui;
 using Understudy.Models;
 
 namespace Understudy.Windows.Components;
 
 public class Sidebar
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private readonly Action<ulong?> onSelectionChanged;
     private readonly Action onConfigRequested;
     private ulong? selectedContentId;
@@ -23,23 +17,22 @@ public class Sidebar
     private readonly ISharedImmediateTexture? logoTexture;
 
     private ulong? dragSourceId;
-    private int dropTargetIndex = -1;
 
     private ulong? pendingDeleteId;
     private string? pendingDeleteName;
 
-    public Sidebar(Plugin plugin, Action<ulong?> onSelectionChanged, Action onConfigRequested)
+    public Sidebar(UnderstudyPlugin understudyPlugin, Action<ulong?> onSelectionChanged, Action onConfigRequested)
     {
-        this.plugin = plugin;
+        this.understudyPlugin = understudyPlugin;
         this.onSelectionChanged = onSelectionChanged;
         this.onConfigRequested = onConfigRequested;
 
-        var assemblyDir = Plugin.PluginInterface.AssemblyLocation.DirectoryName;
+        var assemblyDir = UnderstudyPlugin.PluginInterface.AssemblyLocation.DirectoryName;
         if (assemblyDir != null)
         {
             var logoPath = Path.Combine(assemblyDir, "Assets", "Understudy1.png");
             if (File.Exists(logoPath))
-                logoTexture = Plugin.TextureProvider.GetFromFile(logoPath);
+                logoTexture = UnderstudyPlugin.TextureProvider.GetFromFile(logoPath);
         }
     }
 
@@ -90,20 +83,18 @@ public class Sidebar
         ImGui.TextColored(Theme.TextDisabled, "  CHARACTERS");
         ImGui.Spacing();
 
-        var order = plugin.Configuration.CharacterOrder;
-        var characters = plugin.Configuration.Characters;
-        dropTargetIndex = -1;
+        var order = understudyPlugin.Configuration.CharacterOrder;
+        var characters = understudyPlugin.Configuration.Characters;
 
         var visibleItems = new List<(ulong id, CharacterData data)>();
         var itemPositions = new List<(Vector2 min, Vector2 max)>();
 
-        for (int i = 0; i < order.Count; i++)
+        foreach (var id in order)
         {
-            var id = order[i];
             if (!characters.TryGetValue(id, out var data)) continue;
 
             // Skip the dragged character so remaining items reflow
-            if (dragSourceId.HasValue && dragSourceId.Value == id) continue;
+            if (dragSourceId == id) continue;
 
             var isSelected = selectedContentId == id;
             DrawSidebarItem(id, data.Name, FontAwesomeIcon.User, isSelected, GetWorldName(data.WorldId));
@@ -112,7 +103,7 @@ public class Sidebar
             visibleItems.Add((id, data));
 
             // Drag-and-drop source (only when unlocked; drop is handled below)
-            if (plugin.Configuration.ReorderUnlocked)
+            if (understudyPlugin.Configuration.ReorderUnlocked)
             {
                 if (ImGui.BeginDragDropSource(ImGuiDragDropFlags.SourceNoPreviewTooltip))
                 {
@@ -136,13 +127,13 @@ public class Sidebar
         }
 
         // ── Position-based drop zone calculation ──
-        if (dragSourceId.HasValue && plugin.Configuration.ReorderUnlocked && visibleItems.Count > 0)
+        if (dragSourceId.HasValue && understudyPlugin.Configuration.ReorderUnlocked && visibleItems.Count > 0)
         {
             var mousePos = ImGui.GetMousePos();
 
             // Find insertion index based on mouse Y position
-            int insertIdx = visibleItems.Count; // default: after last item
-            for (int i = 0; i < visibleItems.Count; i++)
+            var insertIdx = visibleItems.Count; // default: after last item
+            for (var i = 0; i < visibleItems.Count; i++)
             {
                 var midY = (itemPositions[i].min.Y + itemPositions[i].max.Y) * 0.5f;
                 if (mousePos.Y < midY)
@@ -151,7 +142,6 @@ public class Sidebar
                     break;
                 }
             }
-            dropTargetIndex = insertIdx;
 
             Vector2 lineLeft, lineRight;
             float lineW;
@@ -190,7 +180,7 @@ public class Sidebar
                     }
                     else
                     {
-                        targetOrderIdx = order.IndexOf(visibleItems[visibleItems.Count - 1].id) + 1;
+                        targetOrderIdx = order.IndexOf(visibleItems[^1].id) + 1;
                     }
 
                     order.RemoveAt(srcIdx);
@@ -198,7 +188,7 @@ public class Sidebar
                         targetOrderIdx--;
                     targetOrderIdx = Math.Clamp(targetOrderIdx, 0, order.Count);
                     order.Insert(targetOrderIdx, dragSourceId.Value);
-                    plugin.Configuration.Save();
+                    understudyPlugin.Configuration.Save();
                 }
                 dragSourceId = null;
             }
@@ -251,14 +241,14 @@ public class Sidebar
             {
                 if (pendingDeleteId.HasValue)
                 {
-                    plugin.Configuration.Characters.Remove(pendingDeleteId.Value);
-                    plugin.Configuration.CharacterOrder.Remove(pendingDeleteId.Value);
+                    understudyPlugin.Configuration.Characters.Remove(pendingDeleteId.Value);
+                    understudyPlugin.Configuration.CharacterOrder.Remove(pendingDeleteId.Value);
                     if (selectedContentId == pendingDeleteId.Value)
                     {
                         selectedContentId = null;
                         onSelectionChanged(null);
                     }
-                    plugin.Configuration.Save();
+                    understudyPlugin.Configuration.Save();
                 }
                 pendingDeleteId = null;
                 pendingDeleteName = null;
@@ -283,10 +273,10 @@ public class Sidebar
         var drawList = ImGui.GetWindowDrawList();
         var startPos = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
-        float height = subtext != null ? 38f : 30f;
+        var height = subtext != null ? 38f : 30f;
 
         ImGui.InvisibleButton($"##Sidebar_{label}_{id}", new Vector2(width, height));
-        bool isHovered = ImGui.IsItemHovered();
+        var isHovered = ImGui.IsItemHovered();
 
         // Defer click to mouse release so it doesn't cancel drag-and-drop
         if (isHovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && !dragSourceId.HasValue)
@@ -314,11 +304,11 @@ public class Sidebar
                 ImGui.GetColorU32(Theme.BgCardHover), 4f);
         }
 
-        float iconSize = 16f;
+        const float iconSize = 16f;
         var iconPos = startPos + new Vector2(10, (height - iconSize) * 0.5f);
 
         ImGui.PushFont(UiBuilder.IconFont);
-        string iconStr = icon.ToIconString();
+        var iconStr = icon.ToIconString();
         var iconColor = isSelected ? Theme.AccentPrimary : (isHovered ? Theme.TextPrimary : Theme.TextSecondary);
         drawList.AddText(UiBuilder.IconFont, 16f, iconPos, ImGui.GetColorU32(iconColor), iconStr);
         ImGui.PopFont();
@@ -337,9 +327,9 @@ public class Sidebar
         }
     }
 
-    private string GetWorldName(uint worldId)
+    private static string GetWorldName(uint worldId)
     {
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>();
         if (sheet != null && sheet.TryGetRow(worldId, out var world))
         {
             return world.Name.ToString();

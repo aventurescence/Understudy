@@ -1,20 +1,15 @@
 ﻿using Dalamud.Game.Command;
-using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.IoC;
 using Dalamud.Plugin;
-using System.IO;
-using System.Collections.Generic;
-using System;
 using System.Net.Http;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using Understudy.Managers;
-using Understudy.Models;
 using Understudy.Windows;
 
 namespace Understudy;
 
-public sealed class Plugin : IDalamudPlugin
+public sealed class UnderstudyPlugin : IDalamudPlugin
 {
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
@@ -50,7 +45,7 @@ public sealed class Plugin : IDalamudPlugin
     private MainWindow MainWindow { get; init; }
     public ChangelogWindow ChangelogWindow { get; init; }
 
-    public Plugin()
+    public UnderstudyPlugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
@@ -101,7 +96,6 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information("Understudy initialized.");
     }
 
-
     public void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
@@ -123,7 +117,6 @@ public sealed class Plugin : IDalamudPlugin
     {
         MainWindow.Toggle();
     }
-    
     public void ToggleConfigUi() => MainWindow.OpenSettings();
     public void ToggleMainUi() => MainWindow.Toggle();
 }

@@ -1,7 +1,5 @@
-using System;
 using System.Numerics;
 using Dalamud.Interface.Textures;
-using Dalamud.Bindings.ImGui;
 
 namespace Understudy.Windows.Components;
 
@@ -19,7 +17,7 @@ internal static class SharedDrawHelpers
 
     internal static string GetJobAbbreviation(uint jobId)
     {
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
         if (sheet != null && sheet.TryGetRow(jobId, out var job))
             return job.Abbreviation.ToString();
         return $"#{jobId}";
@@ -27,7 +25,7 @@ internal static class SharedDrawHelpers
 
     internal static string GetWorldName(uint worldId)
     {
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>();
         if (sheet != null && sheet.TryGetRow(worldId, out var world))
             return world.Name.ToString();
         return $"#{worldId}";
@@ -35,10 +33,10 @@ internal static class SharedDrawHelpers
 
     internal static void DrawItemIcon(uint itemId, float size = 24f)
     {
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
         if (sheet != null && sheet.TryGetRow(itemId, out var itemRow) && itemRow.Icon != 0)
         {
-            var tex = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(itemRow.Icon));
+            var tex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new GameIconLookup(itemRow.Icon));
             if (tex.TryGetWrap(out var wrap, out _))
             {
                 ImGui.Image(wrap.Handle, new Vector2(size, size));
@@ -57,7 +55,7 @@ internal static class SharedDrawHelpers
 
         if (iconId != 0)
         {
-            var tex = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(iconId));
+            var tex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new GameIconLookup(iconId));
             if (tex.TryGetWrap(out var wrap, out _))
             {
                 var tint = count > 0 ? Vector4.One : new Vector4(0.4f, 0.4f, 0.4f, 0.5f);
@@ -94,7 +92,7 @@ internal static class SharedDrawHelpers
 
         if (imageId != 0)
         {
-            var tex = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(imageId));
+            var tex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new GameIconLookup(imageId));
             if (tex.TryGetWrap(out var wrap, out _))
             {
                 var tint = isDone ? Vector4.One : new Vector4(0.25f, 0.25f, 0.30f, 0.6f);
@@ -108,10 +106,10 @@ internal static class SharedDrawHelpers
                     var dl = ImGui.GetWindowDrawList();
                     dl.AddRect(min, max, ImGui.GetColorU32(Theme.AccentSuccess with { W = 0.6f }), 4f, ImDrawFlags.None, 2.0f);
                     
-                    var texCheck = Plugin.TextureProvider.GetFromGame("ui/uld/Journal_Detail_hr1.tex");
+                    var texCheck = UnderstudyPlugin.TextureProvider.GetFromGame("ui/uld/Journal_Detail_hr1.tex");
                     if (!texCheck.TryGetWrap(out var checkWrap, out _))
                     {
-                        texCheck = Plugin.TextureProvider.GetFromGame("ui/uld/Journal_Detail.tex");
+                        texCheck = UnderstudyPlugin.TextureProvider.GetFromGame("ui/uld/Journal_Detail.tex");
                         texCheck.TryGetWrap(out checkWrap, out _);
                     }
 
@@ -138,7 +136,7 @@ internal static class SharedDrawHelpers
                     var max = ImGui.GetItemRectMax();
                     var dl = ImGui.GetWindowDrawList();
 
-                    var texIncomplete = Plugin.TextureProvider.GetFromGame("ui/icon/061000/061552_hr1.tex");
+                    var texIncomplete = UnderstudyPlugin.TextureProvider.GetFromGame("ui/icon/061000/061552_hr1.tex");
                     if (texIncomplete.TryGetWrap(out var incWrap, out _))
                     {
                         var size = 32f;
@@ -169,13 +167,18 @@ internal static class SharedDrawHelpers
 
     internal static bool IsCofferRelevant(string cofferName, int slotId)
     {
-        if (slotId == 0 && cofferName.Contains("Weapon")) return true;
-        if (slotId == 2 && cofferName.Contains("Head")) return true;
-        if (slotId == 3 && cofferName.Contains("Body")) return true;
-        if (slotId == 4 && cofferName.Contains("Hand")) return true;
-        if (slotId == 6 && cofferName.Contains("Leg")) return true;
-        if (slotId == 7 && cofferName.Contains("Foot")) return true;
-        if ((slotId >= 8 && slotId <= 12) && cofferName.Contains("Accessory")) return true;
-        return false;
+        switch (slotId)
+        {
+            case 0 when cofferName.Contains("Weapon"):
+            case 2 when cofferName.Contains("Head"):
+            case 3 when cofferName.Contains("Body"):
+            case 4 when cofferName.Contains("Hand"):
+            case 6 when cofferName.Contains("Leg"):
+            case 7 when cofferName.Contains("Foot"):
+            case >= 8 and <= 12 when cofferName.Contains("Accessory"):
+                return true;
+            default:
+                return false;
+        }
     }
 }

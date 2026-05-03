@@ -1,21 +1,11 @@
-using Dalamud.Interface;
-using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
-using Dalamud.Bindings.ImGui;
 using System;
 using System.Numerics;
 
 namespace Understudy.Windows.Components;
 
-public class Settings
+public class Settings(UnderstudyPlugin understudyPlugin)
 {
-    private readonly Plugin plugin;
-
-    public Settings(Plugin plugin)
-    {
-        this.plugin = plugin;
-    }
-
     public void Draw()
     {
         // Add a nice top header area
@@ -39,7 +29,7 @@ public class Settings
 
         ImGui.SetCursorScreenPos(startPos + new Vector2(0, headerHeight + 20f));
 
-        if (ImGui.BeginChild("SettingsContent", new Vector2(0, -1), false, ImGuiWindowFlags.None))
+        if (ImGui.BeginChild("SettingsContent", new Vector2(0, -1)))
         {
             DrawSection("General", FontAwesomeIcon.SlidersH, DrawGeneralSettings);
             ImGui.Spacing(); ImGui.Spacing(); ImGui.Spacing();
@@ -55,7 +45,7 @@ public class Settings
         ImGui.EndChild();
     }
 
-    private void DrawSection(string title, FontAwesomeIcon icon, Action drawContent)
+    private static void DrawSection(string title, FontAwesomeIcon icon, Action drawContent)
     {
         ImGui.PushFont(UiBuilder.IconFont);
         ImGui.TextColored(Theme.AccentPrimary, icon.ToIconString());
@@ -77,31 +67,31 @@ public class Settings
 
     private void DrawGeneralSettings()
     {
-        bool showJobCategory = plugin.Configuration.ShowJobCategoryInDashboard;
+        var showJobCategory = understudyPlugin.Configuration.ShowJobCategoryInDashboard;
         if (ImGui.Checkbox("Show Job Category in Dashboard", ref showJobCategory))
         {
-            plugin.Configuration.ShowJobCategoryInDashboard = showJobCategory;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.ShowJobCategoryInDashboard = showJobCategory;
+            understudyPlugin.Configuration.Save();
         }
         ImGui.TextColored(Theme.TextSecondary, "Displays the highest item level job abbreviation on character cards in the dashboard.");
         
         ImGuiHelpers.ScaledDummy(10f);
 
-        bool compactMode = plugin.Configuration.CompactMode;
+        var compactMode = understudyPlugin.Configuration.CompactMode;
         if (ImGui.Checkbox("Compact Mode", ref compactMode))
         {
-            plugin.Configuration.CompactMode = compactMode;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.CompactMode = compactMode;
+            understudyPlugin.Configuration.Save();
         }
         ImGui.TextColored(Theme.TextSecondary, "Reduces the vertical height of character cards for a denser layout.");
 
         ImGuiHelpers.ScaledDummy(10f);
 
-        bool reorderUnlocked = plugin.Configuration.ReorderUnlocked;
+        var reorderUnlocked = understudyPlugin.Configuration.ReorderUnlocked;
         if (ImGui.Checkbox("Unlock Character Reordering", ref reorderUnlocked))
         {
-            plugin.Configuration.ReorderUnlocked = reorderUnlocked;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.ReorderUnlocked = reorderUnlocked;
+            understudyPlugin.Configuration.Save();
         }
         ImGui.TextColored(Theme.TextSecondary, "Enables drag-and-drop character reordering in the dashboard and sidebar.");
 
@@ -109,17 +99,17 @@ public class Settings
 
         if (ImGui.Button("View Changelog"))
         {
-            plugin.ChangelogWindow.IsOpen = true;
+            understudyPlugin.ChangelogWindow.IsOpen = true;
         }
         ImGui.TextColored(Theme.TextSecondary, "Re-open the latest update notes.");
     }
 
     private void DrawDashboardSettings()
     {
-        var charaCardDecorationSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.CharaCardDecoration>();
+        var charaCardDecorationSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.CharaCardDecoration>();
         
-        uint currentFrame = plugin.Configuration.DashboardFrameImageId;
-        string previewLabel = "None";
+        var currentFrame = understudyPlugin.Configuration.DashboardFrameImageId;
+        var previewLabel = "None";
         if (currentFrame == 0) previewLabel = "None";
         else if (charaCardDecorationSheet != null && IsValidFrameId(currentFrame))
         {
@@ -139,8 +129,8 @@ public class Settings
         {
             if (ImGui.Selectable("None", currentFrame == 0))
             {
-                plugin.Configuration.DashboardFrameImageId = 0;
-                plugin.Configuration.Save();
+                understudyPlugin.Configuration.DashboardFrameImageId = 0;
+                understudyPlugin.Configuration.Save();
             }
 
             if (charaCardDecorationSheet != null)
@@ -150,14 +140,14 @@ public class Settings
                     var name = decoration.Name.ToString();
                     if (string.IsNullOrEmpty(name)) continue;
 
-                    uint imageId = (uint)decoration.Image;
+                    var imageId = (uint)decoration.Image;
 
                     if (!IsValidFrameId(imageId)) continue;
 
                     if (ImGui.Selectable(name, currentFrame == imageId))
                     {
-                        plugin.Configuration.DashboardFrameImageId = imageId;
-                        plugin.Configuration.Save();
+                        understudyPlugin.Configuration.DashboardFrameImageId = imageId;
+                        understudyPlugin.Configuration.Save();
                     }
                 }
             }
@@ -167,19 +157,19 @@ public class Settings
 
         ImGuiHelpers.ScaledDummy(10f);
 
-        float opacity = plugin.Configuration.DashboardFrameOpacity;
+        var opacity = understudyPlugin.Configuration.DashboardFrameOpacity;
         ImGui.SetNextItemWidth(300f * ImGui.GetIO().FontGlobalScale);
         if (ImGui.SliderFloat("Frame Overlay Opacity", ref opacity, 0f, 1f))
         {
-            plugin.Configuration.DashboardFrameOpacity = opacity;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.DashboardFrameOpacity = opacity;
+            understudyPlugin.Configuration.Save();
         }
     }
 
     private void DrawCharacterAppearanceSettings()
     {
-        var order = plugin.Configuration.CharacterOrder;
-        var characters = plugin.Configuration.Characters;
+        var order = understudyPlugin.Configuration.CharacterOrder;
+        var characters = understudyPlugin.Configuration.Characters;
         
         if (characters.Count == 0)
         {
@@ -187,7 +177,7 @@ public class Settings
             return;
         }
 
-        var charaCardDecorationSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.CharaCardDecoration>();
+        var charaCardDecorationSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.CharaCardDecoration>();
 
         // We use a table to neatly align the settings for each character
         if (ImGui.BeginTable("CharacterAppearanceTable", 3, ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX))
@@ -207,8 +197,8 @@ public class Settings
                 ImGui.TextColored(Theme.AccentSecondary, data.Name);
 
                 ImGui.TableNextColumn();
-                uint currentFrame = data.FrameImageId;
-                string previewLabel = currentFrame == 0 ? "Use Global Default" : $"# {currentFrame}";
+                var currentFrame = data.FrameImageId;
+                var previewLabel = currentFrame == 0 ? "Use Global Default" : $"# {currentFrame}";
 
                 if (currentFrame != 0 && charaCardDecorationSheet != null)
                 {
@@ -228,7 +218,7 @@ public class Settings
                     if (ImGui.Selectable($"Use Global Default##{id}", currentFrame == 0))
                     {
                         data.FrameImageId = 0;
-                        plugin.Configuration.Save();
+                        understudyPlugin.Configuration.Save();
                     }
 
                     if (charaCardDecorationSheet != null)
@@ -238,13 +228,13 @@ public class Settings
                             var name = decoration.Name.ToString();
                             if (string.IsNullOrEmpty(name)) continue;
 
-                            uint imageId = (uint)decoration.Image;
+                            var imageId = (uint)decoration.Image;
                             if (!IsValidFrameId(imageId)) continue;
 
                             if (ImGui.Selectable($"{name}##{id}_{imageId}", currentFrame == imageId))
                             {
                                 data.FrameImageId = imageId;
-                                plugin.Configuration.Save();
+                                understudyPlugin.Configuration.Save();
                             }
                         }
                     }
@@ -254,12 +244,12 @@ public class Settings
                 ImGui.TableNextColumn();
                 if (data.FrameImageId != 0)
                 {
-                    float charOpacity = data.FrameOpacity;
+                    var charOpacity = data.FrameOpacity;
                     ImGui.SetNextItemWidth(-1);
                     if (ImGui.SliderFloat($"##Opacity_{id}", ref charOpacity, 0f, 1f))
                     {
                         data.FrameOpacity = charOpacity;
-                        plugin.Configuration.Save();
+                        understudyPlugin.Configuration.Save();
                     }
                 }
                 else
@@ -274,18 +264,15 @@ public class Settings
 
     private void DrawDebugSettings()
     {
-        bool verbose = plugin.Configuration.VerboseLogging;
+        var verbose = understudyPlugin.Configuration.VerboseLogging;
         if (ImGui.Checkbox("Verbose Logging", ref verbose))
         {
-            plugin.Configuration.VerboseLogging = verbose;
-            plugin.Configuration.Save();
+            understudyPlugin.Configuration.VerboseLogging = verbose;
+            understudyPlugin.Configuration.Save();
         }
         ImGui.TextColored(Theme.TextSecondary, "Outputs extra diagnostic information to the Dalamud log. Leave disabled for normal use.");
     }
 
     private static bool IsValidFrameId(uint id) =>
-        (id >= 198001 && id <= 198022) ||
-        (id >= 198654 && id <= 198673) ||
-        (id >= 198701 && id <= 198726) ||
-        id == 198901 || id == 198902;
+        id is >= 198001 and <= 198022 or >= 198654 and <= 198673 or >= 198701 and <= 198726 or 198901 or 198902;
 }

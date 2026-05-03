@@ -6,41 +6,29 @@ using Understudy.Models;
 
 namespace Understudy.Managers;
 
-public class BiSComparisonManager
+public class BiSComparisonManager(UnderstudyPlugin understudyPlugin, IDataManager dataManager, IPluginLog log)
 {
-    private Dictionary<uint, int>? cachedTomeCosts = null;
-    private Dictionary<uint, int>? cachedBookCosts = null;
-    private readonly Plugin plugin;
-    private readonly IDataManager dataManager;
-    private readonly IPluginLog log;
-
-    public BiSComparisonManager(Plugin plugin, IDataManager dataManager, IPluginLog log)
-    {
-        this.plugin = plugin;
-        this.dataManager = dataManager;
-        this.log = log;
-    }
+    private Dictionary<uint, int>? cachedTomeCosts;
+    private Dictionary<uint, int>? cachedBookCosts;
 
     public (List<BiSSlotComparison> Comparisons, AcquisitionCosts Costs) Compare(uint jobId, ulong? characterId = null)
     {
         var costs = new AcquisitionCosts();
         var comparisons = new List<BiSSlotComparison>();
 
-        var contentId = characterId ?? Plugin.PlayerState.ContentId;
-        if (contentId == 0 || !plugin.Configuration.Characters.TryGetValue(contentId, out var charData))
-            return (comparisons, costs);
-
-        if (!charData.BisSets.TryGetValue(jobId, out var bisData))
+        var contentId = characterId ?? UnderstudyPlugin.PlayerState.ContentId;
+        if (contentId == 0 || !understudyPlugin.Configuration.Characters.TryGetValue(contentId, out var charData)
+                           || !charData.BisSets.TryGetValue(jobId, out var bisData))
             return (comparisons, costs);
 
         var currentGear = charData.GearSets.TryGetValue(jobId, out var set) ? set : new GearSetData();
 
-        var equippedRings = currentGear.Items.Where(x => x.Slot == 11 || x.Slot == 12).ToList();
+        var equippedRings = currentGear.Items.Where(x => x.Slot is 11 or 12).ToList();
 
         // Greedily match BiS rings against equipped ring pool
         var ringMatches = new Dictionary<int, GearItem?>();
         var unmatchedBisSlots = new List<int>();
-        foreach (var kvp in bisData.Items.Where(k => k.Key == 11 || k.Key == 12).OrderBy(k => k.Key))
+        foreach (var kvp in bisData.Items.Where(k => k.Key is 11 or 12).OrderBy(k => k.Key))
         {
             var match = equippedRings.FirstOrDefault(r => r.ItemId == kvp.Value.ItemId);
             if (match != null)
@@ -66,23 +54,20 @@ public class BiSComparisonManager
             }
         }
 
-        foreach (var kvp in bisData.Items.OrderBy(k => k.Key))
+        foreach (var (slot, bisItem) in bisData.Items.OrderBy(k => k.Key))
         {
-            var slot = kvp.Key;
-            var bisItem = kvp.Value;
             GearItem? currentItem;
-            bool isOwned;
 
-            if (slot == 11 || slot == 12)
+            if (slot is 11 or 12)
             {
                 ringMatches.TryGetValue(slot, out currentItem);
-                isOwned = currentItem != null && currentItem.ItemId == bisItem.ItemId;
             }
             else
             {
                 currentItem = currentGear.Items.FirstOrDefault(x => x.Slot == slot);
-                isOwned = currentItem != null && currentItem.ItemId == bisItem.ItemId;
             }
+
+            var isOwned = currentItem != null && currentItem.ItemId == bisItem.ItemId;
 
             var label = "";
 
@@ -109,9 +94,9 @@ public class BiSComparisonManager
         switch (item.Source)
         {
             case GearSource.Savage:
-                string floor = GetSavageFloor(item.Slot);
-                if (costs.BooksNeeded.ContainsKey(floor))
-                    costs.BooksNeeded[floor]++;
+                var floor = GetSavageFloor(item.Slot);
+                if (costs.BooksNeeded.TryGetValue(floor, out var value))
+                    costs.BooksNeeded[floor] = ++value;
                 else
                     costs.BooksNeeded[floor] = 1;
                 return $"{floor} Drop / Book";
@@ -122,23 +107,24 @@ public class BiSComparisonManager
                 return "Tomes + Upgrade";
 
             case GearSource.Tomestone:
-                int tomes = AccumulateTomeCosts(item.ItemId, item.Slot, ref costs);
+                var tomes = AccumulateTomeCosts(item.ItemId, item.Slot, ref costs);
                 return $"{tomes} Tomes";
+            case GearSource.Unknown:
+            case GearSource.Crafted:
+            default:
+                break;
         }
-
         return "Unknown";
     }
 
-    private GearSource ClassifySource(string name, uint il, int slot)
+    private static GearSource ClassifySource(string name)
     {
         if (name.Contains(TierConfig.SavageGearPrefix)) return GearSource.Savage;
         if (name.Contains(TierConfig.AugmentedTomeGearPrefix)) return GearSource.AugmentedTomestone;
-        if (name.Contains(TierConfig.BaseTomeGearPrefix)) return GearSource.Tomestone;
-
-        return GearSource.Unknown;
+        return name.Contains(TierConfig.BaseTomeGearPrefix) ? GearSource.Tomestone : GearSource.Unknown;
     }
 
-    private string GetSavageFloor(int slot)
+    private static string GetSavageFloor(int slot)
     {
         return slot switch
         {
@@ -239,14 +225,14 @@ public class BiSComparisonManager
     private int GetBookCost(uint itemId)
     {
         EnsureShopCostsLoaded();
-        return cachedBookCosts!.TryGetValue(itemId, out var cost) ? cost : 0;
+        return cachedBookCosts!.GetValueOrDefault(itemId, 0);
     }
 
-    private static readonly HashSet<int> LeftSideSlots = new() { 2, 3, 4, 6, 7 };
+    private static readonly HashSet<int> LeftSideSlots = [2, 3, 4, 6, 7];
 
     private int AccumulateTomeCosts(uint itemId, int slot, ref AcquisitionCosts costs)
     {
-        int tomes = GetTomeCost(itemId, slot);
+        var tomes = GetTomeCost(itemId, slot);
         costs.TomestonesNeeded += tomes;
         if (slot == 0) costs.UniversalTomestonesNeeded += 1;
         return tomes;

@@ -9,71 +9,59 @@ using Understudy.Models;
 
 namespace Understudy.Managers;
 
-public class EtroBrowseManager
+public class EtroBrowseManager(UnderstudyPlugin understudyPlugin, IDataManager dataManager, IPluginLog log)
 {
-    private readonly Plugin plugin;
-    private readonly IDataManager dataManager;
-    private readonly IPluginLog log;
-
     private readonly Dictionary<string, EtroGearsetDetail> cachedGearsetDetails = new();
-    private readonly HashSet<string> _inFlightDetailIds = new();
-    private readonly SemaphoreSlim _etroSemaphore = new(2, 2);
-    private Task? _foodMapLoadTask = null;
+    private readonly HashSet<string> inFlightDetailIds = [];
+    private readonly SemaphoreSlim etroSemaphore = new(2, 2);
+    private Task? foodMapLoadTask;
 
-    private List<EtroBiSSet>? cachedEtroSets = null;
+    private List<EtroBiSSet>? cachedEtroSets;
     private DateTime cachedEtroSetsTime = DateTime.MinValue;
     private static readonly TimeSpan EtroCacheDuration = TimeSpan.FromMinutes(5);
 
     // EtroResponse DTO shared with import — duplicated here for self-containment
     private class EtroResponse
     {
-        public string? name { get; set; }
-        public uint? weapon { get; set; }
-        public uint? head { get; set; }
-        public uint? body { get; set; }
-        public uint? hands { get; set; }
-        public uint? legs { get; set; }
-        public uint? feet { get; set; }
-        public uint? offHand { get; set; }
-        public uint? ears { get; set; }
-        public uint? neck { get; set; }
-        public uint? wrists { get; set; }
-        public uint? fingerL { get; set; }
-        public uint? fingerR { get; set; }
-        public uint? food { get; set; }
-        public Dictionary<string, Dictionary<string, uint>>? materia { get; set; }
+        public string? Name { get; init; }
+        public uint? Weapon { get; init; }
+        public uint? Head { get; init; }
+        public uint? Body { get; init; }
+        public uint? Hands { get; init; }
+        public uint? Legs { get; init; }
+        public uint? Feet { get; init; }
+        public uint? OffHand { get; init; }
+        public uint? Ears { get; init; }
+        public uint? Neck { get; init; }
+        public uint? Wrists { get; init; }
+        public uint? FingerL { get; init; }
+        public uint? FingerR { get; init; }
+        public uint? Food { get; init; }
+        public Dictionary<string, Dictionary<string, uint>>? Materia { get; init; }
     }
 
-    private class EtroFoodItem { public uint id { get; set; } public uint item { get; set; } }
-    private Dictionary<uint, uint>? cachedEtroFoodMap = null;
-
-    public EtroBrowseManager(Plugin plugin, IDataManager dataManager, IPluginLog log)
-    {
-        this.plugin = plugin;
-        this.dataManager = dataManager;
-        this.log = log;
-    }
+    public abstract class EtroFoodItem { public uint ID { get; set; } public uint Item { get; set; } }
+    private Dictionary<uint, uint>? cachedEtroFoodMap;
 
     public EtroGearsetDetail? GetCachedGearsetDetail(string id)
     {
-        return cachedGearsetDetails.TryGetValue(id, out var detail) ? detail : null;
+        return cachedGearsetDetails.GetValueOrDefault(id);
     }
 
     public void FetchEtroGearsetDetail(string id)
     {
         if (cachedGearsetDetails.ContainsKey(id)) return;
-        lock (_inFlightDetailIds)
+        lock (inFlightDetailIds)
         {
-            if (_inFlightDetailIds.Contains(id)) return;
-            _inFlightDetailIds.Add(id);
+            if (!inFlightDetailIds.Add(id)) return;
         }
         Task.Run(async () =>
         {
-            await _etroSemaphore.WaitAsync();
+            await etroSemaphore.WaitAsync();
             try
             {
                 if (cachedGearsetDetails.ContainsKey(id)) return;
-                var response = await plugin.HttpClient.GetStringAsync($"https://etro.gg/api/gearsets/{id}");
+                var response = await understudyPlugin.HttpClient.GetStringAsync($"https://etro.gg/api/gearsets/{id}");
                 var data = System.Text.Json.JsonSerializer.Deserialize<EtroResponse>(response);
                 if (data == null) return;
 
@@ -94,20 +82,20 @@ public class EtroBrowseManager
                     }
                 }
 
-                AddDetailSlot(0, data.weapon);
-                AddDetailSlot(1, data.offHand);
-                AddDetailSlot(2, data.head);
-                AddDetailSlot(3, data.body);
-                AddDetailSlot(4, data.hands);
-                AddDetailSlot(6, data.legs);
-                AddDetailSlot(7, data.feet);
-                AddDetailSlot(8, data.ears);
-                AddDetailSlot(9, data.neck);
-                AddDetailSlot(10, data.wrists);
-                AddDetailSlot(11, data.fingerR);
-                AddDetailSlot(12, data.fingerL);
+                AddDetailSlot(0, data.Weapon);
+                AddDetailSlot(1, data.OffHand);
+                AddDetailSlot(2, data.Head);
+                AddDetailSlot(3, data.Body);
+                AddDetailSlot(4, data.Hands);
+                AddDetailSlot(6, data.Legs);
+                AddDetailSlot(7, data.Feet);
+                AddDetailSlot(8, data.Ears);
+                AddDetailSlot(9, data.Neck);
+                AddDetailSlot(10, data.Wrists);
+                AddDetailSlot(11, data.FingerR);
+                AddDetailSlot(12, data.FingerL);
 
-                detail.FoodId = await ResolveEtroFoodIdAsync(data.food);
+                detail.FoodId = await ResolveEtroFoodIdAsync(data.Food);
 
                 cachedGearsetDetails[id] = detail;
             }
@@ -117,8 +105,8 @@ public class EtroBrowseManager
             }
             finally
             {
-                _etroSemaphore.Release();
-                lock (_inFlightDetailIds) { _inFlightDetailIds.Remove(id); }
+                etroSemaphore.Release();
+                lock (inFlightDetailIds) { inFlightDetailIds.Remove(id); }
             }
         });
     }
@@ -129,7 +117,7 @@ public class EtroBrowseManager
         {
             try
             {
-                var json = await plugin.HttpClient.GetStringAsync("https://etro.gg/api/gearsets/bis/");
+                var json = await understudyPlugin.HttpClient.GetStringAsync("https://etro.gg/api/gearsets/bis/");
                 cachedEtroSets = System.Text.Json.JsonSerializer.Deserialize<List<EtroBiSSet>>(json);
                 cachedEtroSetsTime = DateTime.UtcNow;
             }
@@ -180,7 +168,7 @@ public class EtroBrowseManager
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, $"[Understudy] Failed to fetch Etro food mapping for id {etroFoodId}");
+            UnderstudyPlugin.Log.Warning(ex, $"[Understudy] Failed to fetch Etro food mapping for id {etroFoodId}");
         }
         return 0;
     }
@@ -190,20 +178,19 @@ public class EtroBrowseManager
         if (cachedEtroFoodMap != null) return;
 
         Task loadTask;
-        lock (_inFlightDetailIds)
+        lock (inFlightDetailIds)
         {
-            if (_foodMapLoadTask == null)
-                _foodMapLoadTask = LoadFoodMapAsync();
-            loadTask = _foodMapLoadTask;
+            foodMapLoadTask ??= LoadFoodMapAsync();
+            loadTask = foodMapLoadTask;
         }
         await loadTask;
     }
 
     private async Task LoadFoodMapAsync()
     {
-        var foodJson = await plugin.HttpClient.GetStringAsync("https://etro.gg/api/food/");
+        var foodJson = await understudyPlugin.HttpClient.GetStringAsync("https://etro.gg/api/food/");
         var foodList = System.Text.Json.JsonSerializer.Deserialize<List<EtroFoodItem>>(foodJson);
         if (foodList != null)
-            cachedEtroFoodMap = foodList.ToDictionary(f => f.id, f => f.item);
+            cachedEtroFoodMap = foodList.ToDictionary(f => f.ID, f => f.Item);
     }
 }

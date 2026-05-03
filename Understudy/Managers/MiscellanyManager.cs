@@ -3,7 +3,6 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Understudy.Models;
 
 namespace Understudy.Managers;
@@ -48,7 +47,7 @@ public unsafe class MiscellanyManager
     /// </summary>
     private void LoadFromDiscovery()
     {
-        var discovery = Plugin.TierDiscovery;
+        var discovery = UnderstudyPlugin.TierDiscovery;
         if (discovery == null) return;
 
         foreach (var (key, id) in discovery.BookItemIds)
@@ -126,11 +125,10 @@ public unsafe class MiscellanyManager
         foreach (var key in bookItemIds.Keys)
             data.BookCounts[key] = 0;
 
-        for (int i = 1; i <= 4; i++)
+        for (var i = 1; i <= 4; i++)
         {
             var key = $"M{i}";
-            if (!data.BookCounts.ContainsKey(key))
-                data.BookCounts[key] = 0;
+            data.BookCounts.TryAdd(key, 0);
         }
 
         if (trackedIds.Count == 0) return data;
@@ -157,7 +155,7 @@ public unsafe class MiscellanyManager
             var container = inventoryManager->GetInventoryContainer(containerType);
             if (container == null) continue;
 
-            for (int i = 0; i < container->Size; i++)
+            for (var i = 0; i < container->Size; i++)
             {
                 var slot = container->GetInventorySlot(i);
                 if (slot == null || slot->ItemId == 0) continue;
@@ -165,7 +163,7 @@ public unsafe class MiscellanyManager
                 if (trackedIds.Contains(slot->ItemId))
                 {
                     itemCounts.TryGetValue(slot->ItemId, out var current);
-                    itemCounts[slot->ItemId] = current + (int)slot->Quantity;
+                    itemCounts[slot->ItemId] = current + slot->Quantity;
                 }
             }
         }

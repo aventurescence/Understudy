@@ -11,7 +11,7 @@ namespace Understudy.Managers;
 /// Calculates gear, materia, and food stats from Lumina sheets.
 /// Caches materia and BaseParam data on first use.
 /// </summary>
-public class StatCalculator
+public class StatCalculator(IDataManager dataManager, IPluginLog log)
 {
     private static readonly Dictionary<uint, Func<ItemLevel, int>> ParamToItemLevel = new()
     {
@@ -31,18 +31,9 @@ public class StatCalculator
         { 46, il => il.SpellSpeed },
     };
 
-    private readonly IDataManager dataManager;
-    private readonly IPluginLog log;
-
     private Dictionary<uint, (uint ParamId, int Value)>? materiaLookup;
     private Dictionary<uint, string>? paramNames;
     private List<MateriaOption>? materiaOptions;
-
-    public StatCalculator(IDataManager dataManager, IPluginLog log)
-    {
-        this.dataManager = dataManager;
-        this.log = log;
-    }
 
     public record struct MateriaOption(uint ItemId, uint ParamId, string StatName, int Value, int Grade);
 
@@ -64,7 +55,7 @@ public class StatCalculator
                 if (!row.BaseParam.IsValid || row.BaseParam.RowId == 0) continue;
                 var paramId = row.BaseParam.RowId;
 
-                for (int g = 0; g < row.Item.Count && g < row.Value.Count; g++)
+                for (var g = 0; g < row.Item.Count && g < row.Value.Count; g++)
                 {
                     var itemRef = row.Item[g];
                     if (!itemRef.IsValid || itemRef.RowId == 0) continue;
@@ -117,9 +108,9 @@ public class StatCalculator
     {
         EnsureCachesLoaded();
         var combatParams = new HashSet<uint> { 27, 44, 22, 19, 6, 45, 46 }; // CRT, DET, DH, TEN, PIE, SKS, SPS
-        if (materiaOptions!.Count == 0) return new List<MateriaOption>();
-        int maxGrade = materiaOptions.Max(o => o.Grade);
-        int minGrade = maxGrade - topGrades + 1;
+        if (materiaOptions!.Count == 0) return [];
+        var maxGrade = materiaOptions.Max(o => o.Grade);
+        var minGrade = maxGrade - topGrades + 1;
         return materiaOptions
             .Where(o => combatParams.Contains(o.ParamId) && o.Grade >= minGrade)
             .ToList();
@@ -132,7 +123,7 @@ public class StatCalculator
         var itemSheet = dataManager.GetExcelSheet<Item>();
         if (itemSheet == null || !itemSheet.TryGetRow(itemId, out var item)) return stats;
 
-        for (int i = 0; i < item.BaseParam.Count && i < item.BaseParamValue.Count; i++)
+        for (var i = 0; i < item.BaseParam.Count && i < item.BaseParamValue.Count; i++)
         {
             var paramRef = item.BaseParam[i];
             if (!paramRef.IsValid || paramRef.RowId == 0) continue;
@@ -171,11 +162,11 @@ public class StatCalculator
             var (paramId, value) = GetMateriaStatBonus(matId);
             if (paramId == 0) continue;
 
-            int cap = GetStatCap(paramId, itemLevel, item);
-            int baseValue = baseStats.TryGetValue(paramId, out var bv) ? bv : 0;
-            int currentMelded = meldedStats.TryGetValue(paramId, out var cv) ? cv - baseValue : 0;
-            int remaining = cap - baseValue - currentMelded;
-            int effective = System.Math.Min(value, System.Math.Max(0, remaining));
+            var cap = GetStatCap(paramId, itemLevel, item);
+            var baseValue = baseStats.GetValueOrDefault(paramId, 0);
+            var currentMelded = meldedStats.TryGetValue(paramId, out var cv) ? cv - baseValue : 0;
+            var remaining = cap - baseValue - currentMelded;
+            var effective = Math.Min(value, Math.Max(0, remaining));
 
             details.Add(new MateriaDetail
             {
@@ -187,7 +178,7 @@ public class StatCalculator
                 IsCapped = effective < value
             });
 
-            meldedStats[paramId] = (meldedStats.TryGetValue(paramId, out var existing) ? existing : 0) + effective;
+            meldedStats[paramId] = (meldedStats.GetValueOrDefault(paramId, 0)) + effective;
         }
 
         return (meldedStats, details);
@@ -200,9 +191,8 @@ public class StatCalculator
         if (foodItemId == 0) return foodStats;
 
         var itemSheet = dataManager.GetExcelSheet<Item>();
-        if (itemSheet == null || !itemSheet.TryGetRow(foodItemId, out var foodItem)) return foodStats;
+        if (itemSheet == null || !itemSheet.TryGetRow(foodItemId, out var foodItem) || !foodItem.ItemAction.IsValid) return foodStats;
 
-        if (!foodItem.ItemAction.IsValid) return foodStats;
         var action = foodItem.ItemAction.Value;
 
         if (action.DataHQ.Count < 2) return foodStats;
@@ -220,8 +210,8 @@ public class StatCalculator
 
             if (percent <= 0 && max <= 0) continue;
 
-            int baseStat = totalStatsBeforeFood.TryGetValue(paramId, out var s) ? s : 0;
-            int bonus = param.IsRelative ? System.Math.Min(baseStat * percent / 100, max) : max;
+            var baseStat = totalStatsBeforeFood.GetValueOrDefault(paramId, 0);
+            var bonus = param.IsRelative ? Math.Min(baseStat * percent / 100, max) : max;
 
             if (bonus > 0)
                 foodStats[paramId] = bonus;
@@ -252,14 +242,14 @@ public class StatCalculator
         foreach (var param in food.Params)
         {
             if (!param.BaseParam.IsValid || param.BaseParam.RowId == 0) continue;
-            if (param.ValueHQ <= 0 && param.MaxHQ <= 0) continue;
+            if (param is { ValueHQ: <= 0, MaxHQ: <= 0 }) continue;
 
             info.Add(new FoodStatInfo
             {
                 ParamId = param.BaseParam.RowId,
                 StatName = GetStatName(param.BaseParam.RowId),
                 Percent = param.ValueHQ,
-                MaxHQ = param.MaxHQ,
+                MaxHq = param.MaxHQ,
                 IsRelative = param.IsRelative
             });
         }
@@ -276,12 +266,12 @@ public class StatCalculator
         {
             var (stats, _) = CalcMeldedStats(kvp.Value.ItemId, kvp.Value.Materia);
             foreach (var (paramId, value) in stats)
-                totals[paramId] = (totals.TryGetValue(paramId, out var existing) ? existing : 0) + value;
+                totals[paramId] = (totals.GetValueOrDefault(paramId, 0)) + value;
         }
 
         var foodStats = CalcFoodStats(foodId, totals);
         foreach (var (paramId, value) in foodStats)
-            totals[paramId] = (totals.TryGetValue(paramId, out var existing) ? existing : 0) + value;
+            totals[paramId] = (totals.GetValueOrDefault(paramId, 0)) + value;
 
         return totals;
     }
@@ -293,14 +283,17 @@ public class StatCalculator
         var bpSheet = dataManager.GetExcelSheet<BaseParam>();
         if (bpSheet == null || !bpSheet.TryGetRow(paramId, out var bp)) return int.MaxValue;
 
-        int slotPercent = GetSlotPercent(bp, item);
+        var slotPercent = GetSlotPercent(bp, item);
         if (slotPercent <= 0) return int.MaxValue;
 
         var ilSheet = dataManager.GetExcelSheet<ItemLevel>();
-        if (ilSheet == null || !ilSheet.TryGetRow((uint)itemLevel, out var ilRow)) return int.MaxValue;
+        if (ilSheet == null || !ilSheet.TryGetRow((uint)itemLevel, out var ilRow)
+                            || !ParamToItemLevel.TryGetValue(paramId, out var accessor))
+        {
+            return int.MaxValue;
+        }
 
-        if (!ParamToItemLevel.TryGetValue(paramId, out var accessor)) return int.MaxValue;
-        int statBudget = accessor(ilRow);
+        var statBudget = accessor(ilRow);
 
         return statBudget * slotPercent / 1000;
     }
@@ -332,18 +325,18 @@ public class StatCalculator
     {
         public uint ItemId { get; set; }
         public uint ParamId { get; set; }
-        public string StatName { get; set; } = string.Empty;
-        public int RawValue { get; set; }
-        public int EffectiveValue { get; set; }
-        public bool IsCapped { get; set; }
+        public string StatName { get; init; } = string.Empty;
+        public int RawValue { get; init; }
+        public int EffectiveValue { get; init; }
+        public bool IsCapped { get; init; }
     }
 
     public class FoodStatInfo
     {
         public uint ParamId { get; set; }
-        public string StatName { get; set; } = string.Empty;
-        public int Percent { get; set; }
-        public int MaxHQ { get; set; }
-        public bool IsRelative { get; set; }
+        public string StatName { get; init; } = string.Empty;
+        public int Percent { get; init; }
+        public int MaxHq { get; init; }
+        public bool IsRelative { get; init; }
     }
 }

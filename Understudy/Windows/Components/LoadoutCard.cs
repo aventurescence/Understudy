@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud.Interface;
 using Dalamud.Interface.Textures;
-using Dalamud.Bindings.ImGui;
 using Understudy.Models;
 
 namespace Understudy.Windows.Components;
@@ -13,49 +11,42 @@ namespace Understudy.Windows.Components;
 /// Renders a single combined loadout card for a job, showing current gear vs BiS
 /// targets with collapsible header bar and expanded content.
 /// </summary>
-public class LoadoutCard
+public class LoadoutCard(
+    UnderstudyPlugin understudyPlugin,
+    BiSComparison bisView,
+    MateriaDisplay materiaDisplay,
+    UpgradePriority upgradePriority)
 {
-    private readonly Plugin plugin;
-    private readonly BiSComparison bisView;
-    private readonly MateriaDisplay materiaDisplay;
-    private readonly UpgradePriority upgradePriority;
-
-    public LoadoutCard(Plugin plugin, BiSComparison bisView, MateriaDisplay materiaDisplay, UpgradePriority upgradePriority)
-    {
-        this.plugin = plugin;
-        this.bisView = bisView;
-        this.materiaDisplay = materiaDisplay;
-        this.upgradePriority = upgradePriority;
-    }
+    private readonly MateriaDisplay materiaDisplay = materiaDisplay;
 
     public void Draw(uint jobId, GearSetData? gearSet, BiSData? bisData, ref uint? jobToRemove, ref uint? bisToRemove, ref uint? dragSourceJob, ref uint? dragTargetJob, ulong? characterId = null, uint? activeJobId = null)
     {
         var dl = ImGui.GetWindowDrawList();
         var jobAbbr = SharedDrawHelpers.GetJobAbbreviation(jobId);
 
-        float avgIL = gearSet?.AverageItemLevel ?? 0f;
-        var ilText = avgIL > 0 ? $"IL {avgIL:F0}" : "No Gear";
+        var avgIl = gearSet?.AverageItemLevel ?? 0f;
+        var ilText = avgIl > 0 ? $"IL {avgIl:F0}" : "No Gear";
 
-        var ilColor = avgIL >= Theme.ILThresholdMax ? Theme.ILTierMax
-                    : avgIL >= Theme.ILThresholdHigh ? Theme.AccentSuccess
-                    : avgIL >= Theme.ILThresholdMid ? Theme.AccentWarning
+        var ilColor = avgIl >= Theme.IlThresholdMax ? Theme.IlTierMax
+                    : avgIl >= Theme.IlThresholdHigh ? Theme.AccentSuccess
+                    : avgIl >= Theme.IlThresholdMid ? Theme.AccentWarning
                     : Theme.TextSecondary;
 
         List<BiSSlotComparison>? comparisons = null;
         AcquisitionCosts? costs = null;
-        int ownedCount = 0;
-        int totalSlots = 0;
+        var ownedCount = 0;
+        var totalSlots = 0;
 
-        if (bisData != null && bisData.Items.Count > 0)
+        if (bisData is { Items.Count: > 0 })
         {
-            var result = plugin.BiSComparisonManager.Compare(jobId, characterId);
+            var result = understudyPlugin.BiSComparisonManager.Compare(jobId, characterId);
             comparisons = result.Comparisons;
             costs = result.Costs;
             ownedCount = comparisons.Count(c => c.IsOwned);
             totalSlots = comparisons.Count;
         }
 
-        bool hasBiS = comparisons != null && totalSlots > 0;
+        var hasBiS = comparisons != null && totalSlots > 0;
 
         // ── Header Bar ──
         var startPos = ImGui.GetCursorScreenPos();
@@ -63,10 +54,10 @@ public class LoadoutCard
         var headerRect = new Vector2(width, Theme.GearHeaderHeight);
 
         ImGui.InvisibleButton($"##LoadoutHeader_{jobId}", headerRect);
-        bool isHovered = ImGui.IsItemHovered();
-        bool clicked = isHovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
+        var isHovered = ImGui.IsItemHovered();
+        var clicked = isHovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
 
-        if (plugin.Configuration.ReorderUnlocked)
+        if (understudyPlugin.Configuration.ReorderUnlocked)
         {
             if (ImGui.BeginDragDropSource(ImGuiDragDropFlags.SourceNoPreviewTooltip))
             {
@@ -101,7 +92,7 @@ public class LoadoutCard
         {
             if (gearSet != null)
             {
-                string deleteLabel = hasBiS ? $"Delete [{jobAbbr}] Loadout (Gear + BiS)" : $"Delete [{jobAbbr}] Gearset";
+                var deleteLabel = hasBiS ? $"Delete [{jobAbbr}] Loadout (Gear + BiS)" : $"Delete [{jobAbbr}] Gearset";
                 if (ImGui.Selectable(deleteLabel)) jobToRemove = jobId;
             }
             if (hasBiS)
@@ -113,7 +104,7 @@ public class LoadoutCard
 
         var storageId = ImGui.GetID($"LoadoutOpen_{jobId}");
         var storage = ImGui.GetStateStorage();
-        bool isOpen = storage.GetBool(storageId, true);
+        var isOpen = storage.GetBool(storageId, true);
         if (clicked)
         {
             isOpen = !isOpen;
@@ -122,13 +113,13 @@ public class LoadoutCard
 
         var barColor = isHovered ? Theme.GearHeaderHover : Theme.GearHeaderBar;
         var barEnd = startPos + headerRect;
-        var rounding = Theme.GearCardRounding;
+        const float rounding = Theme.GearCardRounding;
         var flags = isOpen
             ? (ImDrawFlags.RoundCornersTopLeft | ImDrawFlags.RoundCornersTopRight)
             : ImDrawFlags.RoundCornersAll;
         dl.AddRectFilled(startPos, barEnd, ImGui.GetColorU32(barColor), rounding, flags);
 
-        bool isActiveJob = activeJobId.HasValue && activeJobId.Value == jobId;
+        var isActiveJob = activeJobId.HasValue && activeJobId.Value == jobId;
         if (isActiveJob)
         {
             dl.AddRectFilled(startPos, barEnd, ImGui.GetColorU32(Theme.AccentPrimary with { W = 0.15f }), rounding, flags);
@@ -141,16 +132,16 @@ public class LoadoutCard
             ImGui.GetColorU32(Theme.AccentPrimary with { W = 0.7f }),
             2.5f);
 
-        float iconSize = 24f;
-        float iconPadY = (headerRect.Y - iconSize) * 0.5f;
+        const float iconSize = 24f;
+        var iconPadY = (headerRect.Y - iconSize) * 0.5f;
         var iconPos = startPos + new Vector2(12, iconPadY);
-        bool drewJobIcon = false;
+        var drewJobIcon = false;
 
-        var classJobSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
-        if (classJobSheet != null && classJobSheet.TryGetRow(jobId, out var cjRow))
+        var classJobSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>();
+        if (classJobSheet != null && classJobSheet.TryGetRow(jobId, out _))
         {
-            uint jobIconId = 62100u + jobId;
-            var tex = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(jobIconId));
+            var jobIconId = 62100u + jobId;
+            var tex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new GameIconLookup(jobIconId));
             if (tex.TryGetWrap(out var wrap, out _))
             {
                 dl.AddImage(wrap.Handle, iconPos, iconPos + new Vector2(iconSize, iconSize));
@@ -164,8 +155,8 @@ public class LoadoutCard
                 ImGui.GetColorU32(Theme.AccentPrimary with { W = 0.3f }), 4f);
         }
 
-        float textStartX = iconPos.X + iconSize + 8;
-        float textPadY = (headerRect.Y - ImGui.GetTextLineHeight()) * 0.5f;
+        var textStartX = iconPos.X + iconSize + 8;
+        var textPadY = (headerRect.Y - ImGui.GetTextLineHeight()) * 0.5f;
 
         var abbrSize = ImGui.CalcTextSize(jobAbbr);
         var badgePos = new Vector2(textStartX, startPos.Y + textPadY - 2);
@@ -173,9 +164,9 @@ public class LoadoutCard
         dl.AddRectFilled(badgePos, badgeEnd, ImGui.GetColorU32(Theme.JobBadgeBg), 4f);
         dl.AddText(badgePos + new Vector2(6, 2), ImGui.GetColorU32(Theme.AccentPrimary), jobAbbr);
 
-        Vector2 currentPillEnd = badgeEnd;
+        var currentPillEnd = badgeEnd;
 
-        if (avgIL > 0)
+        if (avgIl > 0)
         {
             var ilSize = ImGui.CalcTextSize(ilText);
             var pillPos = new Vector2(currentPillEnd.X + 10, startPos.Y + textPadY - 2);
@@ -201,18 +192,17 @@ public class LoadoutCard
             dl.AddRectFilled(bisPillPos, bisPillEnd, ImGui.GetColorU32(bisColor with { W = 0.15f }), 10f);
             dl.AddRect(bisPillPos, bisPillEnd, ImGui.GetColorU32(bisColor with { W = 0.4f }), 10f);
             dl.AddText(bisPillPos + new Vector2(7, 2), ImGui.GetColorU32(bisColor), bisText);
-            currentPillEnd = bisPillEnd;
         }
 
         var arrowIcon = isOpen ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight;
-        var arrowSize = 16f; // FontAwesome icon size
-        var arrowPos = new Vector2(barEnd.X - arrowSize - 10, startPos.Y + (headerRect.Y - arrowSize) * 0.5f);
+        const float arrowSize = 16f; // FontAwesome icon size
+        var arrowPos = new Vector2(barEnd.X - arrowSize - 10, startPos.Y + ((headerRect.Y - arrowSize) * 0.5f));
 
         ImGui.PushFont(UiBuilder.IconFont);
         dl.AddText(UiBuilder.IconFont, arrowSize, arrowPos, ImGui.GetColorU32(Theme.TextDisabled), arrowIcon.ToIconString());
         ImGui.PopFont();
 
-        DateTime lastUpdated = gearSet?.LastUpdated ?? bisData?.LastUpdated ?? default;
+        var lastUpdated = gearSet?.LastUpdated ?? bisData?.LastUpdated ?? default;
         if (lastUpdated != default)
         {
             var timeText = $"Last Updated: {lastUpdated:MMM dd HH:mm}";
@@ -287,7 +277,7 @@ public class LoadoutCard
         ImGui.Spacing();
     }
 
-    private void DrawGearSplit(GearSetData gearSet)
+    private static void DrawGearSplit(GearSetData gearSet)
     {
         var width = ImGui.GetContentRegionAvail().X - Theme.CardPadding * 2;
         if (ImGui.BeginTable("GearSplit", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg, new Vector2(width, 0)))
@@ -299,10 +289,10 @@ public class LoadoutCard
                 ImGui.TableNextRow();
 
                 ImGui.TableNextColumn();
-                DrawGearColumn(gearSet, new[] { 0, 1, 2, 3, 4, 6, 7 });
+                DrawGearColumn(gearSet, [0, 1, 2, 3, 4, 6, 7]);
 
                 ImGui.TableNextColumn();
-                DrawGearColumn(gearSet, new[] { 8, 9, 10, 11, 12 });
+                DrawGearColumn(gearSet, [8, 9, 10, 11, 12]);
             }
             finally
             {
@@ -311,7 +301,7 @@ public class LoadoutCard
         }
     }
 
-    private void DrawGearColumn(GearSetData gearSet, int[] slots)
+    private static void DrawGearColumn(GearSetData gearSet, int[] slots)
     {
         foreach (var slotId in slots)
         {
@@ -327,8 +317,8 @@ public class LoadoutCard
                 SharedDrawHelpers.DrawItemIcon(item.ItemId);
                 ImGui.SameLine();
 
-                var ilColor = item.ItemLevel >= Theme.ILThresholdHigh ? Theme.AccentSuccess
-                            : item.ItemLevel >= Theme.ILThresholdMid ? Theme.AccentWarning
+                var ilColor = item.ItemLevel >= Theme.IlThresholdHigh ? Theme.AccentSuccess
+                            : item.ItemLevel >= Theme.IlThresholdMid ? Theme.AccentWarning
                             : Theme.TextPrimary;
 
                 ImGui.TextColored(ilColor, item.Name);

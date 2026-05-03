@@ -58,14 +58,14 @@ public static class Theme
     public static readonly Vector4 JobBadgeBg      = new(0.49f, 0.42f, 1.0f, 0.15f);   // Transparent violet
     public static readonly Vector4 TrackBtnBg      = new(0.20f, 0.83f, 0.60f, 0.20f);  // Translucent green
     public static readonly Vector4 TrackBtnHover   = new(0.20f, 0.83f, 0.60f, 0.45f);  // Hover green
-    public static readonly Vector4 ILTierMax       = new(0.80f, 0.65f, 1.0f, 1.0f);    // Purple for max IL
+    public static readonly Vector4 IlTierMax       = new(0.80f, 0.65f, 1.0f, 1.0f);    // Purple for max IL
     public const float GearCardRounding = 6.0f;
     public const float GearHeaderHeight = 36.0f;
 
     // ── Item Level Tier Thresholds ─────────────────────────────
-    public const float ILThresholdMax  = 790f;  // Max IL (purple)
-    public const float ILThresholdHigh = 780f;  // High IL (green)
-    public const float ILThresholdMid  = 770f;  // Mid IL (gold/warning)
+    public const float IlThresholdMax  = 790f;  // Max IL (purple)
+    public const float IlThresholdHigh = 780f;  // High IL (green)
+    public const float IlThresholdMid  = 770f;  // Mid IL (gold/warning)
 
     // ── Popup / Import UI ───────────────────────────────────────
     public static readonly Vector4 EtroRowBg         = new(0.10f, 0.11f, 0.16f, 0.70f);
@@ -78,7 +78,7 @@ public static class Theme
     public static readonly Vector4 SectionHeaderBg   = new(0.08f, 0.09f, 0.13f, 0.60f);
     public static readonly Vector4 TabActiveBg       = new(0.49f, 0.42f, 1.0f, 0.20f);
     public static readonly Vector4 ProviderEtro      = new(0.38f, 0.78f, 0.95f, 1.0f);   // Etro cyan
-    public static readonly Vector4 ProviderXIVGear   = new(0.95f, 0.65f, 0.30f, 1.0f);   // XIVGear amber
+    public static readonly Vector4 ProviderXivGear   = new(0.95f, 0.65f, 0.30f, 1.0f);   // XIVGear amber
     public const float PopupRounding = 12.0f;
     public const float RowRounding   = 6.0f;
     public const float SlotBtnSize   = 48.0f;
@@ -114,8 +114,8 @@ public static class Theme
     /// </summary>
     public static Vector4 ProgressColor(float ratio)
     {
-        if (ratio < 0.5f)
-            return Lerp(AccentDanger, AccentWarning, ratio * 2f);
-        return Lerp(AccentWarning, AccentSuccess, (ratio - 0.5f) * 2f);
+        return ratio < 0.5f
+                   ? Lerp(AccentDanger, AccentWarning, ratio * 2f)
+                   : Lerp(AccentWarning, AccentSuccess, (ratio - 0.5f) * 2f);
     }
 }

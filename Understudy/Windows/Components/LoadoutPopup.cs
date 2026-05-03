@@ -1,11 +1,8 @@
 using System;
 using System.Numerics;
-using Dalamud.Interface;
-using Dalamud.Bindings.ImGui;
 using Dalamud.Utility;
 using Lumina.Excel.Sheets;
-using Action = System.Action;
-using Understudy;
+using Understudy.Managers;
 
 namespace Understudy.Windows.Components;
 
@@ -14,7 +11,7 @@ namespace Understudy.Windows.Components;
 /// </summary>
 public class LoadoutPopup : IDisposable
 {
-    private readonly Plugin plugin;
+    public UnderstudyPlugin Plugin { get; }
     private readonly LoadoutPopupShared shared = new();
 
     private readonly LoadoutTrackTab trackTab;
@@ -22,24 +19,24 @@ public class LoadoutPopup : IDisposable
     private readonly LoadoutManualBuilderTab manualBuilderTab;
     private readonly LoadoutUrlImportTab urlImportTab;
 
-    private bool isOpen = false;
-    private bool shouldOpen = false;
-    private int activeTab = 0;
+    private bool isOpen;
+    private bool shouldOpen;
+    private int activeTab;
 
-    public LoadoutPopup(Plugin plugin)
+    public LoadoutPopup(UnderstudyPlugin understudyPlugin)
     {
-        this.plugin = plugin;
+        Plugin = understudyPlugin;
 
-        Action closePopup = () =>
+        var closePopup = () =>
         {
             isOpen = false;
             ImGui.CloseCurrentPopup();
         };
 
-        trackTab = new LoadoutTrackTab(plugin, shared);
-        etroBrowseTab = new LoadoutEtroBrowseTab(plugin, shared, closePopup);
-        manualBuilderTab = new LoadoutManualBuilderTab(plugin, shared);
-        urlImportTab = new LoadoutUrlImportTab(plugin, shared, closePopup);
+        trackTab = new LoadoutTrackTab(understudyPlugin, shared);
+        etroBrowseTab = new LoadoutEtroBrowseTab(understudyPlugin, shared, closePopup);
+        manualBuilderTab = new LoadoutManualBuilderTab(understudyPlugin, shared);
+        urlImportTab = new LoadoutUrlImportTab(understudyPlugin, shared, closePopup);
     }
 
     public void Open(ulong characterId)
@@ -47,9 +44,9 @@ public class LoadoutPopup : IDisposable
         shared.CurrentCharacterId = characterId;
         isOpen = true;
 
-        if (Plugin.ObjectTable.Length > 0 && Plugin.ObjectTable[0] is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc)
+        if (UnderstudyPlugin.ObjectTable.Length > 0 && UnderstudyPlugin.ObjectTable[0] is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc)
         {
-            shared.ManualJobId = plugin.CharacterTracker.IsJobExcluded(pc.ClassJob.RowId) ? 0u : pc.ClassJob.RowId;
+            shared.ManualJobId = CharacterTracker.IsJobExcluded(pc.ClassJob.RowId) ? 0u : pc.ClassJob.RowId;
         }
         else
         {
@@ -106,7 +103,7 @@ public class LoadoutPopup : IDisposable
             DrawJobSelector("Loadout Job");
 
             ImGui.Spacing();
-            shared.DrawAccentSeparator();
+            LoadoutPopupShared.DrawAccentSeparator();
             ImGui.Spacing();
 
             DrawCustomTabBar();
@@ -122,7 +119,7 @@ public class LoadoutPopup : IDisposable
             }
 
             ImGui.Spacing();
-            shared.DrawAccentSeparator();
+            LoadoutPopupShared.DrawAccentSeparator();
             ImGui.Spacing();
 
             var footerWidth = ImGui.GetContentRegionAvail().X;
@@ -228,8 +225,13 @@ public class LoadoutPopup : IDisposable
 
     private void DrawJobSelector(string label)
     {
-        var sheet = Plugin.DataManager.GetExcelSheet<ClassJob>();
-        var currentJob = sheet?.GetRow(shared.ManualJobId);
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<ClassJob>();
+        ClassJob? currentJob;
+        if (sheet != null)
+            currentJob = sheet.GetRow(shared.ManualJobId);
+        else
+            currentJob = null;
+
         var preview = currentJob != null ? ToTitleCase(currentJob.Value.Name.ToString()) : "Select Job...";
 
         ImGui.AlignTextToFramePadding();
@@ -238,8 +240,8 @@ public class LoadoutPopup : IDisposable
 
         if (shared.ManualJobId > 0)
         {
-            uint jobIconId = 62100u + shared.ManualJobId;
-            var tex = Plugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(jobIconId));
+            var jobIconId = 62100u + shared.ManualJobId;
+            var tex = UnderstudyPlugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(jobIconId));
             if (tex.TryGetWrap(out var wrap, out _))
             {
                 ImGui.Image(wrap.Handle, new Vector2(24, 24));
@@ -260,7 +262,7 @@ public class LoadoutPopup : IDisposable
                 foreach (var job in sheet)
                 {
                     if (job.RowId == 0 || job.Abbreviation.ExtractText().IsNullOrEmpty()) continue;
-                    if (plugin.CharacterTracker.IsJobExcluded(job.RowId)) continue;
+                    if (CharacterTracker.IsJobExcluded(job.RowId)) continue;
 
                     bool isSelected = shared.ManualJobId == job.RowId;
                     if (ImGui.Selectable(ToTitleCase(job.Name.ToString()), isSelected))
@@ -283,5 +285,6 @@ public class LoadoutPopup : IDisposable
     {
         etroBrowseTab.Dispose();
         manualBuilderTab.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

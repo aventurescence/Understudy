@@ -1,64 +1,58 @@
 using System;
-using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Numerics;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.IO;
-using Dalamud.Interface;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Textures;
-using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using Dalamud.Utility;
 using Dalamud.Interface.Windowing;
-using Dalamud.Bindings.ImGui;
-using Understudy.Models;
 
 namespace Understudy.Windows;
 
 public class ChangelogWindow : Window, IDisposable
 {
-    private readonly Plugin plugin;
+    private readonly UnderstudyPlugin understudyPlugin;
     private string titleParams = string.Empty;
     private string markdownBody = string.Empty;
     private string releaseDate = DateTime.Now.ToString("MMMM d yyyy");
     private bool isFetching = true;
-    private bool fetchFailed = false;
-    private ISharedImmediateTexture? headerTexture;
-    private ISharedImmediateTexture? avatarTexture;
+    private bool fetchFailed;
+    private readonly ISharedImmediateTexture? headerTexture;
+    private readonly ISharedImmediateTexture? avatarTexture;
 
-    public ChangelogWindow(Plugin plugin) : base("Changelog", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize)
+    public ChangelogWindow(UnderstudyPlugin understudyPlugin) : base("Changelog", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize)
     {
-        this.plugin = plugin;
-        
+        this.understudyPlugin = understudyPlugin;
         Size = new Vector2(500, 650);
         SizeCondition = ImGuiCond.Always;
         try
         {
-            var headerPath = Path.Combine(Plugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty, "Assets", "Understudy3.png");
+            var headerPath = Path.Combine(UnderstudyPlugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty, "Assets", "Understudy3.png");
             if (File.Exists(headerPath))
             {
-                headerTexture = Plugin.TextureProvider.GetFromFile(headerPath);
+                headerTexture = UnderstudyPlugin.TextureProvider.GetFromFile(headerPath);
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.Error(ex, "Failed to load header image.");
+            UnderstudyPlugin.Log.Error(ex, "Failed to load header image.");
         }
 
         try
         {
-            var avatarPath = Path.Combine(Plugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty, "Assets", "aventurescence.png");
+            var avatarPath = Path.Combine(UnderstudyPlugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty, "Assets", "aventurescence.png");
             if (File.Exists(avatarPath))
             {
-                avatarTexture = Plugin.TextureProvider.GetFromFile(avatarPath);
+                avatarTexture = UnderstudyPlugin.TextureProvider.GetFromFile(avatarPath);
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.Error(ex, "Failed to load aventurescence avatar texture");
+            UnderstudyPlugin.Log.Error(ex, "Failed to load aventurescence avatar texture");
         }
 
         Task.Run(FetchChangelog);
@@ -66,7 +60,8 @@ public class ChangelogWindow : Window, IDisposable
 
     public void Dispose()
     {
-        Plugin.PluginInterface.UiBuilder.Draw -= Draw;
+        UnderstudyPlugin.PluginInterface.UiBuilder.Draw -= Draw;
+        GC.SuppressFinalize(this);
     }
 
     private async Task FetchChangelog()
@@ -75,9 +70,9 @@ public class ChangelogWindow : Window, IDisposable
         {
             var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/aventurescence/Understudy/releases/latest");
             // GitHub API requires a user-agent
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Understudy", plugin.GetType().Assembly.GetName().Version?.ToString(3) ?? "1.0"));
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Understudy", understudyPlugin.GetType().Assembly.GetName().Version?.ToString(3) ?? "1.0"));
             
-            var response = await plugin.HttpClient.SendAsync(request);
+            var response = await understudyPlugin.HttpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
 
             var jsonString = await response.Content.ReadAsStringAsync();
@@ -102,7 +97,7 @@ public class ChangelogWindow : Window, IDisposable
         }
         catch (Exception ex)
         {
-            Plugin.Log.Error(ex, "Failed to fetch changelog from GitHub.");
+            UnderstudyPlugin.Log.Error(ex, "Failed to fetch changelog from GitHub.");
             fetchFailed = true;
         }
         finally
@@ -140,39 +135,37 @@ public class ChangelogWindow : Window, IDisposable
         {
             var drawList = ImGui.GetWindowDrawList();
             
-            float targetHeight = 220f * 1.15f * ImGui.GetIO().FontGlobalScale; // Larger banner
-            float targetWidth = availWidth;
+            var targetHeight = 220f * 1.15f * ImGui.GetIO().FontGlobalScale; // Larger banner
             float imgW = headerWrap.Width;
             float imgH = headerWrap.Height;
 
             // Fill entire header space (object-fit: cover)
-            float scale = Math.Max(targetWidth / imgW, targetHeight / imgH);
+            var scale = Math.Max(availWidth / imgW, targetHeight / imgH);
             
-            float visibleW = targetWidth / scale;
-            float visibleH = targetHeight / scale;
+            var visibleW = availWidth / scale;
+            var visibleH = targetHeight / scale;
 
             // Anchor bottom left:
-            Vector2 uvMin = new Vector2(0f, (imgH - visibleH) / imgH);
-            Vector2 uvMax = new Vector2(visibleW / imgW, 1f);
+            var uvMin = new Vector2(0f, (imgH - visibleH) / imgH);
+            var uvMax = new Vector2(visibleW / imgW, 1f);
 
             imgHeight = targetHeight;
-            
-            var pMin = cursorStart;
-            var pMax = pMin + new Vector2(targetWidth, targetHeight);
+
+            var pMax = cursorStart + new Vector2(availWidth, targetHeight);
             
             // Draw the base image
-            drawList.AddImage(headerWrap.Handle, pMin, pMax, uvMin, uvMax);
+            drawList.AddImage(headerWrap.Handle, cursorStart, pMax, uvMin, uvMax);
             
             // Add a gradient overlay to fade it to 0% opacity near the top (to blend with background)
-            uint colTop = ImGui.GetColorU32(Theme.BgDark); // Solid window background color at top
-            uint colBottom = ImGui.GetColorU32(new Vector4(Theme.BgDark.X, Theme.BgDark.Y, Theme.BgDark.Z, 0f)); // Transparent at bottom
+            var colTop = ImGui.GetColorU32(Theme.BgDark); // Solid window background color at top
+            var colBottom = ImGui.GetColorU32(new Vector4(Theme.BgDark.X, Theme.BgDark.Y, Theme.BgDark.Z, 0f)); // Transparent at bottom
             
             // Fade the top 50% of the banner
-            var fadeMax = new Vector2(pMax.X, pMin.Y + targetHeight * 0.5f);
-            drawList.AddRectFilledMultiColor(pMin, fadeMax, colTop, colTop, colBottom, colBottom);
+            var fadeMax = new Vector2(pMax.X, cursorStart.Y + (targetHeight * 0.5f));
+            drawList.AddRectFilledMultiColor(cursorStart, fadeMax, colTop, colTop, colBottom, colBottom);
             
             // Advance cursor past the image, then reset it to draw text on top
-            ImGui.SetCursorScreenPos(cursorStart + new Vector2(20f, 30f) * ImGui.GetIO().FontGlobalScale); // Padding for text
+            ImGui.SetCursorScreenPos(cursorStart + (new Vector2(20f, 30f) * ImGui.GetIO().FontGlobalScale)); // Padding for text
         }
         
         ImGui.SetWindowFontScale(1.3f);
@@ -185,14 +178,14 @@ public class ChangelogWindow : Window, IDisposable
         
         ImGui.SameLine();
         
-        var versionStr = plugin.GetType().Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        var versionStr = understudyPlugin.GetType().Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         var subText = $"Understudy v{versionStr} — {titleParams}";
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 0.3f * ImGui.GetFontSize());
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (0.3f * ImGui.GetFontSize()));
         ImGui.TextColored(Theme.TextSecondary, subText);
 
         if (headerTexture != null && imgHeight > 0)
         {
-             ImGui.SetCursorScreenPos(cursorStart + new Vector2(0, imgHeight + 10f * ImGui.GetIO().FontGlobalScale));
+             ImGui.SetCursorScreenPos(cursorStart + new Vector2(0, imgHeight + (10f * ImGui.GetIO().FontGlobalScale)));
         }
         else
         {
@@ -214,12 +207,12 @@ public class ChangelogWindow : Window, IDisposable
             {
                 if (ImGui.BeginChild("ChangelogContent", new Vector2(0, ImGui.GetContentRegionAvail().Y - bottomHeight), true))
                 {
-                    string headerLabel = $"v{versionStr} — {releaseDate} — {titleParams}";
+                    var headerLabel = $"v{versionStr} — {releaseDate} — {titleParams}";
                     ImGui.PushStyleColor(ImGuiCol.Header, Theme.BgCard);
                     ImGui.PushStyleColor(ImGuiCol.HeaderHovered, Theme.BgCardHover);
                     ImGui.PushStyleColor(ImGuiCol.HeaderActive, Theme.BgCard);
                     ImGui.PushStyleColor(ImGuiCol.Text, Theme.AccentSuccess);
-                    bool isOpen = ImGui.CollapsingHeader(headerLabel, ImGuiTreeNodeFlags.DefaultOpen);
+                    var isOpen = ImGui.CollapsingHeader(headerLabel, ImGuiTreeNodeFlags.DefaultOpen);
                     ImGui.PopStyleColor(4);
                     if (isOpen)
                     {
@@ -233,45 +226,45 @@ public class ChangelogWindow : Window, IDisposable
             {
                 if (ImGui.BeginChild("CreditsContent", new Vector2(0, ImGui.GetContentRegionAvail().Y - bottomHeight), true))
                 {
-                    float creditsAvailW = ImGui.GetContentRegionAvail().X;
+                    var creditsAvailW = ImGui.GetContentRegionAvail().X;
                     var dl = ImGui.GetWindowDrawList();
                     ImGuiHelpers.ScaledDummy(20f);
-                    float centerX = ImGui.GetCursorPosX() + creditsAvailW * 0.5f;
+                    var centerX = ImGui.GetCursorPosX() + (creditsAvailW * 0.5f);
 
-                    float globalScale = ImGui.GetIO().FontGlobalScale;
-                    float avatarSize = 100f * globalScale;
-                    float pillHeight = ImGui.GetTextLineHeight() + 10f * globalScale;
-                    float cardWidth = 440f * globalScale;
-                    if (cardWidth > creditsAvailW - 16f * globalScale)
-                        cardWidth = creditsAvailW - 16f * globalScale;
+                    var globalScale = ImGui.GetIO().FontGlobalScale;
+                    var avatarSize = 100f * globalScale;
+                    _ = ImGui.GetTextLineHeight() + (10f * globalScale);
+                    var cardWidth = 440f * globalScale;
+                    if (cardWidth > creditsAvailW - (16f * globalScale))
+                        cardWidth = creditsAvailW - (16f * globalScale);
                         
-                    float cardHeight = 330f * globalScale;
-                    float creditsAvailH = ImGui.GetContentRegionAvail().Y;
-                    if (cardHeight > creditsAvailH - 16f * globalScale)
-                        cardHeight = creditsAvailH - 16f * globalScale;
+                    var cardHeight = 330f * globalScale;
+                    var creditsAvailH = ImGui.GetContentRegionAvail().Y;
+                    if (cardHeight > creditsAvailH - (16f * globalScale))
+                        cardHeight = creditsAvailH - (16f * globalScale);
                     
-                    ImGui.SetCursorPosX(centerX - cardWidth * 0.5f);
+                    ImGui.SetCursorPosX(centerX - (cardWidth * 0.5f));
                     var cardStart = ImGui.GetCursorScreenPos();
                     var cardEnd = cardStart + new Vector2(cardWidth, cardHeight);
                     
                     dl.AddRectFilled(cardStart, cardEnd, ImGui.GetColorU32(Theme.BgCard), Theme.CardRounding);
                     dl.AddRect(cardStart, cardEnd, ImGui.GetColorU32(Theme.BorderCard), Theme.CardRounding);
 
-                    string nameText = "Aventurescence";
+                    var nameText = "Aventurescence";
                     var nameTextSize = ImGui.CalcTextSize(nameText);
                     var namePillSize = nameTextSize + new Vector2(24f * globalScale, 10f * globalScale);
                     
                     ImGui.PushFont(UiBuilder.IconFont);
-                    string githubIcon = FontAwesomeIcon.Link.ToIconString();
+                    var githubIcon = FontAwesomeIcon.Link.ToIconString();
                     var iconSize = ImGui.CalcTextSize(githubIcon);
                     ImGui.PopFont();
                     
-                    string linkText = " github.com/aventurescence";
+                    var linkText = " github.com/aventurescence";
                     var linkTextSize = ImGui.CalcTextSize(linkText);
-                    var githubPillSize = new Vector2(iconSize.X + linkTextSize.X + 24f * globalScale, Math.Max(iconSize.Y, linkTextSize.Y) + 10f * globalScale);
+                    var githubPillSize = new Vector2(iconSize.X + linkTextSize.X + (24f * globalScale), Math.Max(iconSize.Y, linkTextSize.Y) + (10f * globalScale));
 
-                    float contentHeight = avatarSize + (10f * globalScale) + namePillSize.Y + (8f * globalScale) + githubPillSize.Y + (16f * globalScale); // Added bottom padding to the block
-                    float topPadding = (cardHeight - contentHeight) * 0.5f;
+                    var contentHeight = avatarSize + (10f * globalScale) + namePillSize.Y + (8f * globalScale) + githubPillSize.Y + (16f * globalScale); // Added bottom padding to the block
+                    var topPadding = (cardHeight - contentHeight) * 0.5f;
 
                     // Apply top padding
                     if (topPadding > 0)
@@ -282,7 +275,7 @@ public class ChangelogWindow : Window, IDisposable
                     // Draw Avatar
                     if (avatarTexture != null && avatarTexture.TryGetWrap(out var avatarWrap, out _))
                     {
-                        ImGui.SetCursorPosX(centerX - avatarSize * 0.5f);
+                        ImGui.SetCursorPosX(centerX - (avatarSize * 0.5f));
                         var pAvatarMin = ImGui.GetCursorScreenPos();
                         var pAvatarMax = pAvatarMin + new Vector2(avatarSize);
                         dl.AddImageRounded(avatarWrap.Handle, pAvatarMin, pAvatarMax, Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One), avatarSize * 0.5f);
@@ -304,13 +297,13 @@ public class ChangelogWindow : Window, IDisposable
                     ImGuiHelpers.ScaledDummy(10f);
 
                     // Name Pill
-                    ImGui.SetCursorPosX(centerX - namePillSize.X * 0.5f);
+                    ImGui.SetCursorPosX(centerX - (namePillSize.X * 0.5f));
                     
                     var pNameMin = ImGui.GetCursorScreenPos();
                     var pNameMax = pNameMin + namePillSize;
                     
                     ImGui.InvisibleButton("##namePill", namePillSize);
-                    bool nameHovered = ImGui.IsItemHovered();
+                    var nameHovered = ImGui.IsItemHovered();
                     dl.AddRectFilled(pNameMin, pNameMax, ImGui.GetColorU32(nameHovered ? Theme.BgCardHover : Theme.BgSidebar), 12f * globalScale);
                     
                     var nameTextPos = pNameMin + new Vector2(12f * globalScale, 5f * globalScale);
@@ -318,14 +311,14 @@ public class ChangelogWindow : Window, IDisposable
 
                     ImGuiHelpers.ScaledDummy(8f);
 
-                    // Github Link Pill Underneath
-                    ImGui.SetCursorPosX(centerX - githubPillSize.X * 0.5f);
+                    // GitHub Link Pill Underneath
+                    ImGui.SetCursorPosX(centerX - (githubPillSize.X * 0.5f));
                     
                     var pLinkMin = ImGui.GetCursorScreenPos();
                     var pLinkMax = pLinkMin + githubPillSize;
                     
                     ImGui.InvisibleButton("##githubPill", githubPillSize);
-                    bool linkHovered = ImGui.IsItemHovered();
+                    var linkHovered = ImGui.IsItemHovered();
                     if (linkHovered)
                     {
                         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -370,14 +363,14 @@ public class ChangelogWindow : Window, IDisposable
         ImGui.PopStyleColor(3);
     }
     
-    private void RenderMarkdown(string text)
+    private static void RenderMarkdown(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         
         var lines = text.Split('\n');
         foreach (var line in lines)
         {
-            string trimLine = line.TrimEnd();
+            var trimLine = line.TrimEnd();
             if (string.IsNullOrEmpty(trimLine))
             {
                 ImGui.Spacing();
@@ -386,12 +379,12 @@ public class ChangelogWindow : Window, IDisposable
 
             if (trimLine.StartsWith("### ") || trimLine.StartsWith("## "))
             {
-                string headerText = trimLine.StartsWith("### ") ? trimLine.Substring(4) : trimLine.Substring(3);
+                var headerText = trimLine.StartsWith("### ") ? trimLine.Substring(4) : trimLine.Substring(3);
                 ImGuiHelpers.ScaledDummy(10f);
                 
                 var availWidth = ImGui.GetContentRegionAvail().X;
                 var pMin = ImGui.GetCursorScreenPos();
-                var pMax = new Vector2(pMin.X + availWidth, pMin.Y + ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y * 2);
+                var pMax = new Vector2(pMin.X + availWidth, pMin.Y + ImGui.GetTextLineHeight() + (ImGui.GetStyle().FramePadding.Y * 2));
                 
                 ImGui.GetWindowDrawList().AddRectFilled(pMin, pMax, ImGui.GetColorU32(new Vector4(0.12f, 0.12f, 0.12f, 1f)));
                 

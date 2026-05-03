@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
 using Lumina.Excel.Sheets;
 using Understudy.Models;
 
@@ -11,23 +10,20 @@ namespace Understudy.Windows.Components;
 /// <summary>
 /// "Manual Builder" tab within the Loadout popup — build a BiS set slot by slot.
 /// </summary>
-public class LoadoutManualBuilderTab : IDisposable
+public class LoadoutManualBuilderTab(UnderstudyPlugin understudyPlugin, LoadoutPopupShared shared) : IDisposable
 {
-    private readonly Plugin plugin;
-    private readonly LoadoutPopupShared shared;
-
     private int manualMinIl = 710;
     private int manualMaxIl = 735;
     private int defaultMinIl = 710;
     private int defaultMaxIl = 735;
-    private bool ilRangeInitialized = false;
+    private bool ilRangeInitialized;
 
-    private int manualSlotId = 0;
-    private List<Lumina.Excel.Sheets.Item> manualSearchResults = new();
+    private int manualSlotId;
+    private readonly List<Item> manualSearchResults = [];
     private int selectedItemIndex = -1;
 
-    private List<Lumina.Excel.Sheets.Item> foodSearchResults = new();
-    private bool foodListBuilt = false;
+    private List<Item> foodSearchResults = [];
+    private bool foodListBuilt;
 
     private static readonly Dictionary<int, Vector4> SlotIconUVs = new()
     {
@@ -45,39 +41,33 @@ public class LoadoutManualBuilderTab : IDisposable
         { 12, new Vector4(0.75f, 0.5f, 1f, 0.6976744f) },
     };
 
-    public LoadoutManualBuilderTab(Plugin plugin, LoadoutPopupShared shared)
-    {
-        this.plugin = plugin;
-        this.shared = shared;
-    }
-
     public void Draw()
     {
         ImGui.Spacing();
         InitializeIlRange();
 
         // ── IL Range ──
-        shared.DrawSectionHeader("Item Level Range");
+        LoadoutPopupShared.DrawSectionHeader("Item Level Range");
         ImGui.Indent(12);
         DrawIlRangeControls();
         ImGui.Unindent(12);
 
         ImGui.Spacing();
-        shared.DrawAccentSeparator();
+        LoadoutPopupShared.DrawAccentSeparator();
         ImGui.Spacing();
 
         // ── Slot Selection Grid ──
-        shared.DrawSectionHeader("Gear Slot");
+        LoadoutPopupShared.DrawSectionHeader("Gear Slot");
         ImGui.Indent(12);
         DrawSlotGrid();
         ImGui.Unindent(12);
 
         ImGui.Spacing();
-        shared.DrawAccentSeparator();
+        LoadoutPopupShared.DrawAccentSeparator();
         ImGui.Spacing();
 
         // ── Item Selector ──
-        shared.DrawSectionHeader("Select Item", $"{SharedDrawHelpers.GetSlotName(manualSlotId)} slot");
+        LoadoutPopupShared.DrawSectionHeader("Select Item", $"{SharedDrawHelpers.GetSlotName(manualSlotId)} slot");
         ImGui.Indent(12);
         DrawItemSelector();
         ImGui.Unindent(12);
@@ -96,7 +86,7 @@ public class LoadoutManualBuilderTab : IDisposable
         ImGui.PushStyleColor(ImGuiCol.FrameBg, Theme.InputFieldBg);
 
         ImGui.SetNextItemWidth(80);
-        if (ImGui.InputInt("##ilMin", ref manualMinIl, 0, 0))
+        if (ImGui.InputInt("##ilMin", ref manualMinIl))
         {
             if (manualMinIl < 1) manualMinIl = 1;
             if (manualMinIl > manualMaxIl) manualMinIl = manualMaxIl;
@@ -106,7 +96,7 @@ public class LoadoutManualBuilderTab : IDisposable
         ImGui.TextColored(Theme.TextSecondary, "–");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(80);
-        if (ImGui.InputInt("##ilMax", ref manualMaxIl, 0, 0))
+        if (ImGui.InputInt("##ilMax", ref manualMaxIl))
         {
             if (manualMaxIl < manualMinIl) manualMaxIl = manualMinIl;
             RebuildItemList();
@@ -154,17 +144,17 @@ public class LoadoutManualBuilderTab : IDisposable
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 12);
         if (ImGui.BeginCombo("##itemSelector", preview))
         {
-            for (int i = 0; i < manualSearchResults.Count; i++)
+            for (var i = 0; i < manualSearchResults.Count; i++)
             {
                 var item = manualSearchResults[i];
                 var itemName = item.Name.ToString();
                 var il = item.LevelItem.RowId;
-                bool isSelected = selectedItemIndex == i;
+                var isSelected = selectedItemIndex == i;
 
                 if (ImGui.Selectable($"{itemName}  (IL {il})##item{item.RowId}", isSelected))
                 {
                     selectedItemIndex = i;
-                    plugin.BiSImportManager.SetBiSItem(shared.ManualJobId, manualSlotId, item.RowId, itemName, il, null!, shared.CurrentCharacterId);
+                    understudyPlugin.BiSImportManager.SetBiSItem(shared.ManualJobId, manualSlotId, item.RowId, itemName, il, null!, shared.CurrentCharacterId);
                 }
                 if (isSelected) ImGui.SetItemDefaultFocus();
             }
@@ -174,7 +164,7 @@ public class LoadoutManualBuilderTab : IDisposable
         ImGui.PopStyleColor(2);
         ImGui.PopStyleVar(2);
 
-        if (!manualSearchResults.Any())
+        if (manualSearchResults.Count == 0)
         {
             ImGui.Spacing();
             ImGui.TextColored(Theme.TextDisabled, "No items found for this slot and job.");
@@ -185,16 +175,16 @@ public class LoadoutManualBuilderTab : IDisposable
     private void DrawMateriaSection()
     {
         if (!shared.CurrentCharacterId.HasValue) return;
-        if (!plugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var data)) return;
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var data)) return;
         if (!data.BisSets.TryGetValue(shared.ManualJobId, out var bisSet)) return;
         if (!bisSet.Items.TryGetValue(manualSlotId, out var bisItem)) return;
 
         ImGui.Spacing();
-        shared.DrawAccentSeparator();
+        LoadoutPopupShared.DrawAccentSeparator();
         ImGui.Spacing();
 
-        int materiaSlots = 5;
-        var itemSheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var materiaSlots = 5;
+        var itemSheet = UnderstudyPlugin.DataManager.GetExcelSheet<Item>();
         if (itemSheet != null && itemSheet.TryGetRow(bisItem.ItemId, out var itemRow))
         {
             materiaSlots = itemRow.MateriaSlotCount;
@@ -202,7 +192,7 @@ public class LoadoutManualBuilderTab : IDisposable
                 materiaSlots = 5;
         }
 
-        shared.DrawSectionHeader($"Materia Melds — {bisItem.Name}");
+        LoadoutPopupShared.DrawSectionHeader($"Materia Melds — {bisItem.Name}");
         ImGui.Indent(12);
         DrawMateriaSelector(bisItem, materiaSlots);
         ImGui.Unindent(12);
@@ -212,13 +202,13 @@ public class LoadoutManualBuilderTab : IDisposable
     private void DrawFoodSection()
     {
         if (!shared.CurrentCharacterId.HasValue) return;
-        if (!plugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var foodCharData)) return;
+        if (!understudyPlugin.Configuration.Characters.TryGetValue(shared.CurrentCharacterId.Value, out var foodCharData)) return;
 
         ImGui.Spacing();
-        shared.DrawAccentSeparator();
+        LoadoutPopupShared.DrawAccentSeparator();
         ImGui.Spacing();
 
-        shared.DrawSectionHeader("Food");
+        LoadoutPopupShared.DrawSectionHeader("Food");
         ImGui.Indent(12);
         DrawFoodSelector(foodCharData);
         ImGui.Unindent(12);
@@ -233,12 +223,12 @@ public class LoadoutManualBuilderTab : IDisposable
         }
 
         charData.BisSets.TryGetValue(shared.ManualJobId, out var bisSet);
-        uint currentFoodId = bisSet?.FoodId ?? 0;
+        var currentFoodId = bisSet?.FoodId ?? 0;
 
-        string preview = "None";
+        var preview = "None";
         if (currentFoodId != 0)
         {
-            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+            var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Item>();
             if (sheet != null && sheet.TryGetRow(currentFoodId, out var foodRow))
                 preview = foodRow.Name.ToString();
         }
@@ -253,18 +243,18 @@ public class LoadoutManualBuilderTab : IDisposable
         {
             if (ImGui.Selectable("None", currentFoodId == 0))
             {
-                plugin.BiSImportManager.SetBiSFood(shared.ManualJobId, 0, shared.CurrentCharacterId);
+                understudyPlugin.BiSImportManager.SetBiSFood(shared.ManualJobId, 0, shared.CurrentCharacterId);
             }
 
             foreach (var food in foodSearchResults)
             {
                 var name = food.Name.ToString();
                 var il = food.LevelItem.RowId;
-                bool isSelected = food.RowId == currentFoodId;
+                var isSelected = food.RowId == currentFoodId;
 
                 if (ImGui.Selectable($"{name}  (IL {il})##food{food.RowId}", isSelected))
                 {
-                    plugin.BiSImportManager.SetBiSFood(shared.ManualJobId, food.RowId, shared.CurrentCharacterId);
+                    understudyPlugin.BiSImportManager.SetBiSFood(shared.ManualJobId, food.RowId, shared.CurrentCharacterId);
                 }
                 if (isSelected) ImGui.SetItemDefaultFocus();
             }
@@ -278,7 +268,7 @@ public class LoadoutManualBuilderTab : IDisposable
     private void BuildFoodList()
     {
         foodSearchResults.Clear();
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Item>();
         if (sheet == null) return;
 
         foreach (var item in sheet)
@@ -298,10 +288,10 @@ public class LoadoutManualBuilderTab : IDisposable
     private void InitializeIlRange()
     {
         if (ilRangeInitialized) return;
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Item>();
         if (sheet == null) return;
 
-        int maxIl = 0;
+        var maxIl = 0;
         foreach (var item in sheet)
         {
             if (item.EquipSlotCategory.Value.RowId != 0 && (int)item.LevelItem.RowId > maxIl)
@@ -326,7 +316,7 @@ public class LoadoutManualBuilderTab : IDisposable
 
         InitializeIlRange();
 
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var sheet = UnderstudyPlugin.DataManager.GetExcelSheet<Item>();
         if (sheet == null) return;
 
         foreach (var item in sheet)
@@ -343,12 +333,12 @@ public class LoadoutManualBuilderTab : IDisposable
         }
     }
 
-    private bool IsItemForJob(Lumina.Excel.Sheets.Item item, uint jobId)
+    private static bool IsItemForJob(Item item, uint jobId)
     {
         var catRow = item.ClassJobCategory.Value;
         if (catRow.RowId == 0) return false;
 
-        var classJobSheet = Plugin.DataManager.GetExcelSheet<ClassJob>();
+        var classJobSheet = UnderstudyPlugin.DataManager.GetExcelSheet<ClassJob>();
         if (classJobSheet == null || !classJobSheet.TryGetRow(jobId, out var job)) return true;
 
         var abbr = job.Abbreviation.ToString();
@@ -359,7 +349,7 @@ public class LoadoutManualBuilderTab : IDisposable
         return true;
     }
 
-    private bool IsItemForSlot(Lumina.Excel.Sheets.Item item, int slotId)
+    private static bool IsItemForSlot(Item item, int slotId)
     {
         if (item.EquipSlotCategory.Value.RowId == 0) return false;
         var cat = item.EquipSlotCategory.Value;
@@ -384,8 +374,8 @@ public class LoadoutManualBuilderTab : IDisposable
     private void DrawSlotGrid()
     {
         int[] slots = { 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12 };
-        float btnSize = 40f;
-        float btnH = 40f;
+        var btnSize = 40f;
+        var btnH = 40f;
 
         var style = ImGui.GetStyle();
         var spacing = style.ItemSpacing.X;
@@ -394,7 +384,7 @@ public class LoadoutManualBuilderTab : IDisposable
         foreach (var s in slots)
         {
             var label = SharedDrawHelpers.GetSlotName(s);
-            bool isSelected = manualSlotId == s;
+            var isSelected = manualSlotId == s;
 
             if (isSelected)
             {
@@ -410,12 +400,12 @@ public class LoadoutManualBuilderTab : IDisposable
             }
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0, 0, 0, 0));
-            bool clicked = ImGui.Button($"##slot_{s}", new Vector2(btnSize, btnH));
+            var clicked = ImGui.Button($"##slot_{s}", new Vector2(btnSize, btnH));
             ImGui.PopStyleColor();
 
             if (SlotIconUVs.TryGetValue(s, out var uv))
             {
-                var tex = Plugin.TextureProvider.GetFromGame("ui/uld/ArmouryBoard_hr1.tex");
+                var tex = UnderstudyPlugin.TextureProvider.GetFromGame("ui/uld/ArmouryBoard_hr1.tex");
                 if (tex.TryGetWrap(out var wrap, out _))
                 {
                     var dl2 = ImGui.GetWindowDrawList();
@@ -453,7 +443,7 @@ public class LoadoutManualBuilderTab : IDisposable
 
             ImGui.PopStyleColor(3);
 
-            float nextBtnX = ImGui.GetItemRectMax().X + spacing + btnSize;
+            var nextBtnX = ImGui.GetItemRectMax().X + spacing + btnSize;
             if (s < 12 && nextBtnX < windowVisibleX) ImGui.SameLine();
         }
     }
@@ -463,12 +453,12 @@ public class LoadoutManualBuilderTab : IDisposable
         var dl = ImGui.GetWindowDrawList();
         if (slotCount < 1) slotCount = 2;
 
-        for (int i = 0; i < slotCount; i++)
+        for (var i = 0; i < slotCount; i++)
         {
             var matId = item.Materia.Count > i ? item.Materia[i] : 0;
             ImGui.PushID(i);
 
-            bool hasMat = matId > 0;
+            var hasMat = matId > 0;
             var btnColor = hasMat ? Theme.AccentSecondary with { W = 0.20f } : Theme.SlotBtnBg;
             var btnHover = hasMat ? Theme.AccentSecondary with { W = 0.35f } : Theme.SlotBtnHover;
             var textColor = hasMat ? Theme.AccentSecondary : Theme.TextDisabled;
@@ -507,8 +497,8 @@ public class LoadoutManualBuilderTab : IDisposable
                     ImGui.Spacing();
                 }
 
-                var options = plugin.StatCalculator.GetMateriaOptions();
-                int lastGrade = -1;
+                var options = understudyPlugin.StatCalculator.GetMateriaOptions();
+                var lastGrade = -1;
                 foreach (var opt in options)
                 {
                     if (opt.Grade != lastGrade)
@@ -533,7 +523,7 @@ public class LoadoutManualBuilderTab : IDisposable
     {
         while (item.Materia.Count <= slotIndex) item.Materia.Add(0);
         item.Materia[slotIndex] = materiaId;
-        plugin.BiSImportManager.SetBiSItem(shared.ManualJobId, item.Slot, item.ItemId, item.Name, item.ItemLevel, item.Materia, shared.CurrentCharacterId);
+        understudyPlugin.BiSImportManager.SetBiSItem(shared.ManualJobId, item.Slot, item.ItemId, item.Name, item.ItemLevel, item.Materia, shared.CurrentCharacterId);
     }
 
     private static string ToRoman(int n) => n switch
@@ -549,5 +539,6 @@ public class LoadoutManualBuilderTab : IDisposable
     public void Dispose()
     {
         manualSearchResults.Clear();
+        GC.SuppressFinalize(this);
     }
 }

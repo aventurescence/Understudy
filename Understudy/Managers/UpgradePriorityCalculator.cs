@@ -12,7 +12,7 @@ namespace Understudy.Managers;
 /// using FFXIV level 100 combat formulas (source: xiv-gear-planner).
 /// Includes job-specific main stat scaling via ClassJob.PrimaryStat and Modifier* fields.
 /// </summary>
-public class UpgradePriorityCalculator
+public class UpgradePriorityCalculator(StatCalculator statCalculator, IDataManager dataManager)
 {
     // Level 100 constants (verified via xiv-gear-planner/xivconstants.ts)
     private const double BaseSubStat  = 420.0;
@@ -20,21 +20,12 @@ public class UpgradePriorityCalculator
     private const double LevelDiv     = 2780.0;
     private const double MainStatPowerMod = 237.0; // non-tank jobs at level 100
 
-    private readonly StatCalculator statCalculator;
-    private readonly IDataManager dataManager;
-
     public record UpgradeSuggestion(
         int SlotId,
         string SlotName,
         string ItemName,
         string AcquisitionLabel,
         double DamageGainPercent);
-
-    public UpgradePriorityCalculator(StatCalculator statCalculator, IDataManager dataManager)
-    {
-        this.statCalculator = statCalculator;
-        this.dataManager = dataManager;
-    }
 
     // ── Public API ──────────────────────────────────────────────
 
@@ -47,7 +38,7 @@ public class UpgradePriorityCalculator
         BiSData bisData,
         uint jobId)
     {
-        var unowned = comparisons.Where(c => !c.IsOwned && c.BiSItem != null).ToList();
+        var unowned = comparisons.Where(c => c is { IsOwned: false, BiSItem: not null }).ToList();
         if (unowned.Count == 0) return [];
 
         var (primaryStatParamId, jobModifier, isTank) = GetJobStatInfo(jobId);
@@ -56,7 +47,7 @@ public class UpgradePriorityCalculator
         var currentSetItems = new Dictionary<int, BiSItem>();
         foreach (var comp in comparisons)
         {
-            if (comp.IsOwned && comp.BiSItem != null)
+            if (comp is { IsOwned: true, BiSItem: not null })
             {
                 currentSetItems[comp.SlotId] = comp.BiSItem;
             }
@@ -71,7 +62,7 @@ public class UpgradePriorityCalculator
             }
         }
 
-        double baseFactor = CalcDamageFactor(
+        var baseFactor = CalcDamageFactor(
             statCalculator.CalcFullSetStats(currentSetItems, bisData.FoodId),
             primaryStatParamId, jobModifier, isTank);
 
@@ -83,11 +74,11 @@ public class UpgradePriorityCalculator
                 [comp.SlotId] = comp.BiSItem!
             };
 
-            double trialFactor = CalcDamageFactor(
+            var trialFactor = CalcDamageFactor(
                 statCalculator.CalcFullSetStats(trialSet, bisData.FoodId),
                 primaryStatParamId, jobModifier, isTank);
 
-            double gainPercent = (trialFactor / baseFactor - 1.0) * 100.0;
+            var gainPercent = (trialFactor / baseFactor - 1.0) * 100.0;
 
             suggestions.Add(new UpgradeSuggestion(
                 SlotId:           comp.SlotId,
@@ -113,10 +104,10 @@ public class UpgradePriorityCalculator
         if (sheet == null || !sheet.TryGetRow(jobId, out var job))
             return (1, 100, false); // fallback: STR, 100%, non-tank
 
-        bool isTank = job.Role == 1;
+        var isTank = job.Role == 1;
 
         // PrimaryStat: 1=STR, 2=DEX, 4=INT, 5=MND (maps to ParamIds 1,2,4,5)
-        uint paramId = job.PrimaryStat switch
+        var paramId = job.PrimaryStat switch
         {
             1 => 1u,  // STR
             2 => 2u,  // DEX
@@ -125,12 +116,12 @@ public class UpgradePriorityCalculator
             _ => 1u   // fallback STR
         };
 
-        int modifier = job.PrimaryStat switch
+        var modifier = job.PrimaryStat switch
         {
-            1 => (int)job.ModifierStrength,
-            2 => (int)job.ModifierDexterity,
-            4 => (int)job.ModifierIntelligence,
-            5 => (int)job.ModifierMind,
+            1 => job.ModifierStrength,
+            2 => job.ModifierDexterity,
+            4 => job.ModifierIntelligence,
+            5 => job.ModifierMind,
             _ => 100
         };
 
@@ -143,28 +134,28 @@ public class UpgradePriorityCalculator
     private static double CalcMainStatFactor(int mainStat, int jobModifier, bool isTank)
     {
         // Apply job modifier to base main stat: floor(baseMainStat * modifier / 100)
-        double jobBase = Math.Floor(BaseMainStat * jobModifier / 100.0);
-        double powerMod = isTank ? 190.0 : MainStatPowerMod;
+        var jobBase = Math.Floor(BaseMainStat * jobModifier / 100.0);
+        var powerMod = isTank ? 190.0 : MainStatPowerMod;
         return (Math.Truncate(powerMod * (mainStat - jobBase) / jobBase) + 100.0) / 100.0;
     }
 
     private static double CalcCritFactor(int crt)
     {
-        double delta    = crt - BaseSubStat;
-        double critRate = (200.0 * delta / LevelDiv + 50.0) / 1000.0;
-        double critDmg  = (1400.0 + 200.0 * delta / LevelDiv) / 1000.0;
-        return 1.0 + critRate * (critDmg - 1.0);
+        var delta    = crt - BaseSubStat;
+        var critRate = ((200.0 * delta / LevelDiv) + 50.0) / 1000.0;
+        var critDmg  = (1400.0 + (200.0 * delta / LevelDiv)) / 1000.0;
+        return 1.0 + (critRate * (critDmg - 1.0));
     }
 
     private static double CalcDetFactor(int det)
     {
-        return (1000.0 + 140.0 * (det - BaseSubStat) / LevelDiv) / 1000.0;
+        return (1000.0 + (140.0 * (det - BaseSubStat) / LevelDiv)) / 1000.0;
     }
 
     private static double CalcDhFactor(int dh)
     {
-        double dhRate = (550.0 * (dh - BaseSubStat) / LevelDiv) / 1000.0;
-        return 1.0 + 0.25 * dhRate;
+        var dhRate = (550.0 * (dh - BaseSubStat) / LevelDiv) / 1000.0;
+        return 1.0 + (0.25 * dhRate);
     }
 
     private static double CalcDamageFactor(
@@ -173,16 +164,23 @@ public class UpgradePriorityCalculator
         int jobModifier,
         bool isTank)
     {
-        // ParamIds: 27=CRT, 44=DET, 22=DH
-        int mainStat = stats.TryGetValue(primaryStatParamId, out var ms) ? ms : (int)BaseMainStat;
-        int crt      = stats.TryGetValue(27, out var c) ? c : (int)BaseSubStat;
-        int det      = stats.TryGetValue(44, out var d) ? d : (int)BaseSubStat;
-        int dh       = stats.TryGetValue(22, out var h) ? h : (int)BaseSubStat;
+        var mainStat = 0;
+        var crt = 0;
+        var det = 0;
+        var dh = 0;
+
+        if (stats != null) // ParamIds: 27=CRT, 44=DET, 22=DH
+        {
+             mainStat = stats.GetValueOrDefault(primaryStatParamId, (int)BaseMainStat);
+             crt = stats.GetValueOrDefault((uint)27, (int)BaseSubStat);
+             det = stats.GetValueOrDefault((uint)44, (int)BaseSubStat);
+             dh = stats.GetValueOrDefault((uint)22, (int)BaseSubStat);
+        }
 
         return CalcMainStatFactor(mainStat, jobModifier, isTank)
-             * CalcCritFactor(crt)
-             * CalcDetFactor(det)
-             * CalcDhFactor(dh);
+               * CalcCritFactor(crt)
+               * CalcDetFactor(det)
+               * CalcDhFactor(dh);
     }
 
     private static string SlotIdToName(int slotId) => slotId switch
